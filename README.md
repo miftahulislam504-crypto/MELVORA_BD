@@ -1,0 +1,227 @@
+# MIx Shop BD
+
+Dropshipping storefront + automation. Stack: Next.js 15, Tailwind v4, Supabase, Cloudflare. Progress: see `progress.md`.
+
+## Local run
+
+```
+npm install
+cp .env.example .env.local
+npm run dev
+```
+
+Verify before every delivery: `npm run verify` (typecheck, lint, build).
+
+## Setup (Phase 0)
+
+1. Supabase
+   - supabase.com এ নতুন project খুলুন (free plan)
+   - SQL Editor এ `supabase/migrations/0001_init.sql` পুরোটা paste করে Run করুন
+   - Project Settings > API থেকে URL, anon key, service_role key নিন
+   - service_role key কখনো browser বা GitHub-এ রাখবেন না
+
+2. GitHub
+   - এই project একটা private repo তে push করুন
+
+3. Cloudflare (Workers & Pages > Create > Import a repository)
+   - Build command: `npm run cf:build`
+   - Deploy command: `npx wrangler deploy`
+   - Build variables: `NEXT_PUBLIC_SITE_URL`, `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`
+   - Runtime secrets: `SUPABASE_SERVICE_ROLE_KEY`, `SUPPLIER_*`, এবং বাকি `.env.example`-এর key গুলো
+   - Dashboard-এর label বদলাতে পারে। Android/Termux এ `wrangler` চলে না, তাই dashboard এর Git integration ব্যবহার করুন
+   - Deploy শেষে `https://<your-subdomain>/api/health` খুলুন: `ok: true` এবং `supabase: true` দেখালে Phase 0 শেষ
+
+4. Telegram: @BotFather এ `/newbot`, তারপর একটা channel বানিয়ে bot কে admin করুন
+5. Meta: developers.facebook.com এ app খুলুন, Facebook Page ও Instagram Business account link করুন
+
+## Phase 1: Supplier sync
+
+Supplier থেকে product, image, description নিজে নিজে database-এ আসে। কোড `automation/sync/`, চলে GitHub Actions-এ (`.github/workflows/sync.yml`)।
+
+1. Supabase SQL Editor-এ `supabase/migrations/0002_sync.sql` run করুন (0001-এর পরে)।
+2. GitHub repo > Settings > Secrets and variables > Actions এ এই secrets দিন: `NEXT_PUBLIC_SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `SUPPLIER_API_BASE_URL`, `SUPPLIER_API_KEY`, `SUPPLIER_SECRET_KEY`, এবং চাইলে `TELEGRAM_BOT_TOKEN`, `TELEGRAM_ADMIN_CHAT_ID`।
+3. প্রথমে Actions > Supplier sync > Run workflow > mode `dry-run`। এটা শুধু supplier পড়ে, কিছু লেখে না, তাই Supabase ছাড়া শুধু `SUPPLIER_API_KEY` ও `SUPPLIER_SECRET_KEY` secret দিলেই চলে। Run শেষে job-এর Summary পেজে দেখবেন: কতগুলো product, status-এর মান, আর প্রতিটি category/variant id-র পাশে কয়েকটা product-এর নাম।
+4. ঠিক থাকলে mode `full` চালান। তারপর automatic: প্রতি ৪ ঘণ্টায় quick, প্রতি রাত ২টায় (Bangladesh) full।
+5. Summary-তে category id-র পাশের product নাম দেখে supplier panel-এর category list-এর সাথে মিলিয়ে `config/categories.json` এ নাম বসান (GitHub-এ ফাইল edit করলেই হবে)। Variant একইভাবে `config/variants.json` এ। নাম না বসানো category লুকানো থাকে, নাম না বসানো variant customer দেখে না।
+6. দাম (সব product-এ একই নিয়ম):
+   - base = supplier-এর `reselling_price` (যেমন 560)
+   - selling price = base থেকে 10 বিয়োগ, তারপর নিচের দিকে নামিয়ে শেষ digit 9 (560 হলে 549, 750 হলে 739)
+   - struck-through দাম = base এর 20-30% বেশি, শেষ digit 9 (560 হলে 679 থেকে 729-এর মধ্যে)। প্রতিটি product-এর percentage ঠিক করা থাকে, sync-এ বদলায় না
+   - selling price কখনো নিজের cost (`sale_price`) বা তার নিচে যাবে না, গেলে নিজে ঠিক করে নেয়
+   - বদলাতে `.env` এর `PRICE_STEP_DOWN`, `SHOW_COMPARE_AT`, `COMPARE_AT_MIN_PERCENT`, `COMPARE_AT_MAX_PERCENT`
+7. `/api/health` এ `lastSync` দেখে বুঝবেন শেষ sync কখন, কেমন হলো।
+
+নিজের machine এ চালাতে: `.env.local` এ key বসিয়ে `npm run sync:dry`, `npm run sync:quick`, `npm run sync:full`।
+
+Safety: API ব্যর্থ হলে বা অর্ধেক data এলে পুরোনো catalog অক্ষত থাকে। অনুপস্থিত product শুধু full run-এ, সম্পূর্ণ ও সুস্থ feed হলে discontinued হয়।
+
+## Phase 2: Storefront
+
+Customer-facing দোকান: home, shop, category, product page, search, SEO। কোড `src/app/`, `src/components/`, `src/lib/catalog.ts`।
+
+1. Supabase SQL Editor-এ `supabase/migrations/0003_storefront.sql` run করুন (0002-এর পরে)। এটা category-wise product count-এর view আর কয়েকটা index বানায়। এটা না চালালেও সাইট চলে, শুধু product-হীন category-ও menu-তে দেখা যাবে।
+2. Deploy করে `https://<your-subdomain>/` খুলুন। Product না থাকলে "Products are on the way" দেখাবে, Phase 1 এর full sync চালানোর পর product আসবে।
+3. পেজ: `/` (home), `/shop` (সব product, sort + filter + page), `/category/<slug>`, `/product/<slug>`, `/search?q=...`, `/robots.txt`, `/sitemap.xml`, 404 পেজ।
+4. Category menu-তে শুধু সেই category আসে যার নাম `config/categories.json`-এ বসানো আছে এবং অন্তত একটা দৃশ্যমান product আছে।
+5. Search: প্রতিটি শব্দ product-এর নাম বা code-এর কোনো অংশের সাথে মিললে দেখায় (বাংলা শব্দও একই নিয়মে খোঁজে, আসল ডেটায় পরীক্ষা বাকি)।
+6. Product page-এ variant ও quantity বাছাই করা যায়। Add to Cart / Buy Now Phase 3-এ চালু হয়েছে (নিচে দেখুন)।
+7. সাইট এখনো `noindex`, `robots.txt` সবকিছু block করে, `sitemap.xml` ফাঁকা। Phase 8-এ `src/lib/config.ts`-এর `indexable` true করলে একসাথে চালু হবে।
+8. দাম ও struck-through দাম Phase 1-এর নিয়মেই আসে; `SHOW_COMPARE_AT=false` দিয়ে sync চালালে struck-through দাম ও discount badge দুটোই চলে যায়।
+
+`npm test` এখন `automation/` ও `src/` দুই জায়গার test চালায়।
+
+## Phase 3: Cart, checkout, orders, account
+
+Cart, checkout (cash on delivery), অর্ডার, order tracking আর customer account। কোড `src/app/` (পেজ ও `api/`), `src/components/`, `src/lib/`, আর `supabase/migrations/0004_orders.sql`।
+
+1. Supabase SQL Editor-এ `supabase/migrations/0004_orders.sql` run করুন (0003-এর পরে)। এটা অর্ডার তৈরির function `create_order` বানায়। এটা না চালালে অর্ডার নেওয়া যাবে না।
+2. ডেলিভারি চার্জ `config/shipping.json`-এ আছে: ঢাকার ভিতরে ৬০, বাইরে ১২০ (আপনার নিশ্চিত করা)। বদলাতে চাইলে ফাইলটা edit করে আবার deploy করতে হবে।
+3. Supabase > Authentication > URL Configuration: Site URL-এ আপনার সাইটের ঠিকানা দিন, আর Redirect URLs-এ `https://<আপনার-সাইট>/account/reset` যোগ করুন (password reset-এর লিংক ওখানে আসে)।
+4. Supabase > Authentication > Email: "Confirm email" নিয়ে সিদ্ধান্ত নিন। পরীক্ষার সময় বন্ধ রাখুন। চালুর আগে নিজের SMTP দিন, কারণ Supabase-এর নিজস্ব email ঘণ্টায় অল্প কয়েকটা পাঠায়।
+5. Cloudflare: `NEXT_PUBLIC_SUPABASE_URL` ও `NEXT_PUBLIC_SUPABASE_ANON_KEY` অবশ্যই Build variable (account browser-এ এগুলো লাগে)। `SUPABASE_SERVICE_ROLE_KEY` Runtime secret (অর্ডারের জন্য লাগে)। নতুন অর্ডারের Telegram alert চাইলে `TELEGRAM_BOT_TOKEN` ও `TELEGRAM_ADMIN_CHAT_ID` Runtime secret দিন (bot-কে আগে একবার `/start` পাঠান, নইলে আপনাকে message পাঠাতে পারবে না)।
+6. পেজ: `/cart`, `/checkout`, `/order/success`, `/track`, `/account`, `/account/login`, `/account/reset`। API: `/api/cart/validate`, `/api/orders`, `/api/track`, `/api/account`, `/api/account/claim`। সবগুলো পেজ `noindex`।
+7. অর্ডার সামলানো এখন Phase 4-এর admin panel থেকে (নিচে দেখুন)। Supabase Table Editor থেকে `orders.status` বদলালেও customer-এর `/track` নিজে থেকে হালনাগাদ হয় (database trigger), তবে নিয়ম মানা হয় না, তাই সাধারণত admin panel ব্যবহার করুন।
+8. Customer নিজের অর্ডার দেখে অর্ডার নম্বর + ফোন নম্বর দিয়ে `/track`-এ। ফোন নম্বরের সাথে মিললেই কোনো account-এ অর্ডার জোড়া লাগে না, শুধু sign in করা অবস্থায় দেওয়া অর্ডার, অথবা `/account`-এর "Add an earlier order" দিয়ে।
+9. সীমা: এক পণ্য সর্বোচ্চ ১০টা, এক অর্ডারে সর্বোচ্চ ২০ লাইন, একই ফোন নম্বর থেকে ঘণ্টায় সর্বোচ্চ ৫টা অর্ডার।
+10. পরীক্ষা: ফোনে একটা পণ্য cart-এ দিয়ে guest হিসেবে অর্ডার করুন, Telegram alert আর `/track` দেখুন। তারপর Supabase-এ `status` = `shipped` ও `tracking_code` দিয়ে `/track` আবার খুলুন। শেষে নিজের test অর্ডারগুলো `orders` টেবিল থেকে মুছে দিন।
+
+`npm test` এখন ১৯৩টা test চালায়।
+
+`tests-extra/` ফোল্ডারে বাড়তি যাচাইয়ের সরঞ্জাম আছে (database, end-to-end, browser)। এগুলো `npm test`, build বা deploy-এ ঢোকে না। বিস্তারিত `tests-extra/README.md`-তে।
+
+## Phase 4: Admin panel, supplier orders, alerts
+
+Order inbox ও status pipeline, supplier-কে অর্ডার পাঠানোর queue, লাভের dashboard, out-of-stock পণ্য নিজে লুকানো, আর দেরি হওয়া অর্ডারের Telegram alert। কোড `src/app/admin/`, `src/app/api/admin/`, `src/components/Admin*.tsx`, `src/lib/admin-*.ts`, `automation/alerts/`, আর `supabase/migrations/0005_admin.sql`।
+
+1. Supabase SQL Editor-এ `supabase/migrations/0005_admin.sql` run করুন (0004-এর পরে)। এটা না চালালে `/admin` লিখবে "Admin is not set up yet"।
+2. **নিজেকে admin বানান।** আগে সাইটের `/account/login` থেকে account খুলুন (বা sign in করুন), তারপর `/admin`-এ যান। "Not an admin" পাতায় আপনার email সহ একটা SQL দেখাবে। সেটা Supabase SQL Editor-এ run করুন:
+   `insert into admin_users (user_id) select id from auth.users where email = 'আপনার-email';`
+   এরপর `/admin` reload করুন। শুধু এই টেবিলে নাম থাকলেই কেউ admin হয়। অ্যাপ থেকে এটা বদলানো যায় না, তাই কেউ আপনার email দিয়ে account খুলে admin হতে পারবে না।
+3. পেজ: `/admin` (dashboard), `/admin/orders`, `/admin/orders/MSB-1001`, `/admin/queue`, `/admin/products`, `/admin/settings`। API: `/api/admin/*`। সবগুলো `noindex`, আর admin না হলে কোনো তথ্যই পায় না (server প্রতিটা request-এ যাচাই করে)।
+4. **অর্ডারের কাজের ধারা:** নতুন অর্ডারের Telegram alert-এ admin-এর লিংক থাকে। অর্ডার খুলে (দরকার হলে ফোন বা WhatsApp-এ কথা বলে) **Confirm order**। তারপর **Supplier queue**-তে গিয়ে details copy করে supplier-এর সাইটে অর্ডার দিন, এরপর **Mark sent to supplier** (supplier-এর অর্ডার নম্বর ও তাদের ডেলিভারি খরচ লিখলে লাভের হিসাব ঠিক হয়)। কুরিয়ার দিলে **Mark shipped** (tracking code দিন, গ্রাহক `/track`-এ দেখবে)। পৌঁছালে **Mark delivered**: cash on delivery অর্ডারের payment নিজে `Paid` হয়ে যায়।
+5. **status-এর নিয়ম:** শুধু সামনের দিকে, আর cancel বা return। New → Confirmed → At supplier → Shipped → Delivered। Cancelled আর Returned শেষ অবস্থা। ভুল ট্যাপ হলে Supabase Table Editor-এ `orders.status` ঠিক করুন (history-তে লেখা হয়)।
+6. **গ্রাহককে দেখানো লেখা বনাম নিজের note:** status বদলানোর সময় "Message to the customer" গ্রাহকের `/track`-এ history-তে দেখা যায়, তাই ব্যক্তিগত কিছু লিখবেন না। "Internal note" শুধু আপনি দেখেন।
+7. **লাভের হিসাব** (Dashboard): লাভ = পণ্যের margin (বিক্রির দাম − cost price) + গ্রাহকের দেওয়া ডেলিভারি ফি − আপনার দেওয়া ডেলিভারি/অন্য খরচ। Delivered অর্ডার "earned", খোলা অর্ডার "expected", cancelled/returned লাভে ধরা হয় না। অর্ডার গোনা হয় যেদিন দেওয়া হয়েছে সেদিন ধরে। supplier-এর ডেলিভারি খরচ না লিখলে লাভ বেশি দেখাবে।
+8. **Out-of-stock নিজে লুকানো:** ডিফল্টে কোনো পণ্য ৩ দিন টানা out of stock থাকলে shop থেকে লুকিয়ে যায়, আবার stock এলে নিজে ফিরে আসে। **Settings**-এ দিনের সংখ্যা বদলান (০ = সাথে সাথে, বন্ধও করা যায়)। আপনি নিজে "Hide" করা পণ্য এই নিয়ম কখনো ফিরিয়ে আনে না।
+9. **দেরির alert:** ডিফল্ট সীমা: New ১২ ঘণ্টা, Confirmed ২৪ ঘণ্টা, At supplier ৭২ ঘণ্টা (৩ দিন), Shipped ১৬৮ ঘণ্টা (৭ দিন)। Settings-এ বদলানো যায়। Dashboard-এ "Needs attention"-এ দেখায়, আর Telegram-এ প্রতিটা সমস্যার জন্য একবারই alert যায়। supplier-এ পাঠানোর আগে কোনো পণ্য out of stock হয়ে গেলেও একই alert আসে।
+10. alert আর out-of-stock নিয়ম চালায় GitHub Actions-এর `Order alerts and stock rule` (প্রতি ৩ ঘণ্টায়, `.github/workflows/alerts.yml`)। GitHub repo > Settings > Secrets and variables > Actions-এ sync-এর secrets আগে থেকেই আছে। শুধু একটা যোগ করুন: `NEXT_PUBLIC_SITE_URL` (সাইটের ঠিকানা, Telegram-এর লিংকের জন্য)। প্রথমবার Actions ট্যাব থেকে হাতে **Run workflow** দিয়ে দেখুন।
+11. Cloudflare-এ নতুন কিছু লাগে না। নতুন অর্ডারের alert-এ admin-এর লিংক ঠিক আসতে `NEXT_PUBLIC_SITE_URL` সঠিক সাইট-ঠিকানা হওয়া চাই (Build variable)।
+12. পরীক্ষা: ফোনে একটা test অর্ডার দিন, Telegram-এর লিংকে admin-এ খুলুন, Confirm → queue → Mark sent → Shipped (tracking code দিন) → Delivered করুন, আর প্রতিবার `/track` খুলে দেখুন। তারপর Dashboard-এর লাভ দেখুন। শেষে test অর্ডার মুছে দিন।
+13. supplier-এর order API এখনো পাওয়া যায়নি, তাই অর্ডার supplier-এর সাইটে আপনি নিজে দেন (queue-র sheet থেকে copy করে)। API পেলে একই তথ্য দিয়ে সেটা স্বয়ংক্রিয় করা যাবে।
+
+`npm run test:browser` browser-flow test চালায় (আগে `npm install --no-save jsdom @testing-library/react @testing-library/dom`, দেখুন `tests-extra/README.md`)।
+
+## Phase 5: AI fallback router
+
+Caption, comment sorting আর reply-র জন্য AI। একটা provider থেমে গেলে বা ভুল লিখলে পরেরটা চেষ্টা হয়; কেউ ঠিক উত্তর না দিলে সাধারণ template ব্যবহার হয়। এই Phase-এ নিজে থেকে কিছু post হয় না: Phase 6 (social post) ও Phase 7 (comment/Messenger bot) এই router ব্যবহার করবে। কোড `src/lib/ai/`, config `config/ai-providers.json`, admin screen `/admin/ai`, আর `supabase/migrations/0006_ai.sql`।
+
+1. Supabase SQL Editor-এ `supabase/migrations/0006_ai.sql` run করুন (0005-এর পরে)। না চালালে router চলে, তবে log ও "paused" মনে রাখা হয় না, আর `/admin/ai` লিখবে "AI tables are not set up"।
+2. Free key নিন (সবগুলো লাগে না, যেটা পারেন; যত বেশি তত নির্ভরযোগ্য):
+   - Gemini: aistudio.google.com থেকে API key → `GEMINI_API_KEY`
+   - Groq: console.groq.com → `GROQ_API_KEY`
+   - OpenRouter: openrouter.ai/keys → `OPENROUTER_API_KEY` (free model দিনে ৫০টা request, balance ঋণাত্মক হলে free model-ও চলে না)
+   - Cloudflare Workers AI: Account ID → `CLOUDFLARE_ACCOUNT_ID`, আর "Workers AI" অনুমতিসহ API token → `CLOUDFLARE_AI_TOKEN` (দিনে ১০,০০০ neuron free)
+3. Key বসান: GitHub repo > Settings > Secrets and variables > Actions (Phase 6-এর scheduled job-এর জন্য) এবং Cloudflare > Runtime secrets (Phase 7-এর webhook-এর জন্য)।
+4. পরীক্ষা: GitHub > Actions > **AI providers check** > Run workflow। Database লাগে না। Run শেষে Summary পেজে দেখবেন প্রতিটি provider কাজ করছে কিনা, কত সময় নিল, আর একটা নমুনা caption ও comment sorting কোন provider করল।
+5. `/admin/ai`: provider-গুলো কোন ক্রমে চেষ্টা হয়, কোনটা Ready / Paused / No key, গত ২৪ ঘণ্টায় কত call, কতটা সফল, গড় সময়, আর শেষ ৩০টা call-এর log। Key বা model ঠিক করার পর **Try paused providers again** চাপুন।
+
+**ক্রম ও সীমা (`config/ai-providers.json`):** Gemini → Groq → OpenRouter → Cloudflare Workers AI → template। Free সীমা ও model-এর নাম প্রায়ই বদলায় (যেমন Groq-এর llama-3.3-70b-versatile ২০২৬-এর আগস্টে বন্ধ হয়েছে), তাই সব কিছু এই ফাইলে: `id`, `type` (gemini / openai / cloudflare), `model`, `enabled`, `keyEnv` (কোন secret লাগবে), `timeoutMs`, `retries`, `jsonMode`, আর `baseUrl` (openai ধরনের জন্য)। নতুন OpenAI-style provider যোগ করতে একটা entry বাড়ান। `budgetMs` (ডিফল্ট ২৫ সেকেন্ড) পুরো call-এর মোট সময়, `breaker` অংশে pause-এর নিয়ম। ভুল entry বাদ যায় আর `/admin/ai`-তে সতর্কবার্তা দেখায়, বাকিগুলো চলে। বদলাতে GitHub-এ ফাইল edit করুন; Cloudflare-এ নতুন deploy হলে কার্যকর হয়।
+
+**কীভাবে বাছাই হয়:**
+- Provider বন্ধ করা (`enabled: false`) বা key না থাকলে বাদ।
+- 429 (rate limit): একই provider-এ আবার চেষ্টা না করে সাথে সাথে পরেরটায়; provider যতক্ষণ বলে (অন্তত ৫ সেকেন্ড, না বললে ২ মিনিট) ততক্ষণ সেটা pause, বারবার হলে সময় দ্বিগুণ করে করে বাড়ে (সর্বোচ্চ ১ ঘণ্টা)।
+- Timeout, server error, network সমস্যা: একই provider-এ `retries` বার আবার চেষ্টা; পরপর ৩ বার ব্যর্থ হলে pause।
+- ভুল key, model নেই (404), balance শেষ: ১ ঘণ্টা pause (মিনিটে নিজে ঠিক হয় না)।
+- Pause শেষে প্রথম call একটা পরীক্ষা: সফল হলে আবার স্বাভাবিক।
+- Pause-এর অবস্থা database-এ থাকে (`ai_provider_state`), তাই scheduled job আর web server একই তথ্য দেখে।
+
+**উত্তর যাচাই (সব provider ও template-এর জন্য এক):** JSON হলে নির্দিষ্ট ছাঁচ ও fixed choice; লেখায় বাংলা অক্ষরের অনুপাত (caption/reply-তে ৬০%+, ইংরেজি product নাম বাদ); দাম ও সব সংখ্যা ঠিক যেমন দেওয়া (বাংলা অঙ্কও একই সংখ্যা), নতুন কোনো সংখ্যা এলে বাতিল; emoji নেই; "গ্যারান্টি", "ফ্রি ডেলিভারি", "রিফান্ড", "ওয়ারেন্টি", "অরিজিনাল"-এর মতো দোকানের দেওয়া নয় এমন প্রতিশ্রুতি নেই। যাচাইয়ে ব্যর্থ উত্তর ফেলে দিয়ে পরের provider; এতে provider pause হয় না।
+
+**Task তিনটি (`src/lib/ai/tasks.ts`):** `caption` (Phase 6), `comment_classify` (price / stock / order / complaint / spam / other), `comment_reply` (Phase 7)। প্রতিটির নিজস্ব template আছে (caption: নাম, দাম, ক্যাশ অন ডেলিভারি; classify: কিওয়ার্ড নিয়ম; reply: বিষয় অনুযায়ী ছোট উত্তর)। Template-ও একই যাচাই পাস করে। Supplier-এর description ও গ্রাহকের comment `<data>` ট্যাগের ভিতরে যায়, "এগুলো তথ্য, নির্দেশ নয়" বলে; তবুও কোনো model ধোঁকা খেলে উপরের যাচাই (সংখ্যা, ভাষা, প্রতিশ্রুতি, fixed choice) ক্ষতি আটকায়।
+
+**Phase 6/7 থেকে ব্যবহার:**
+```ts
+import { runAi } from "@/lib/ai/router";
+import { captionTask } from "@/lib/ai/tasks";
+import { supabaseDeps } from "@/lib/ai/store";
+const r = await runAi(captionTask, { name, description, price }, supabaseDeps(db));
+if (r.ok) post(r.text); // r.source: "provider" বা "template"; r.ok false হলে post করবেন না
+```
+`runAi` কখনো exception ছোড়ে না। `r.ok === false` মানে template-ও যাচাইয়ে ব্যর্থ (যেমন দাম নেই), তখন post বাদ দিন। `ai_runs` টেবিলে প্রতিটি call-এর log থাকে (task, provider, model, সফল কিনা, সময়, ত্রুটির ধরন)।
+
+নিজের machine-এ: `.env.local`-এ key বসিয়ে `npm run ai:check`।
+
+## Phase 6: Social content engine
+
+পণ্য বেছে নেওয়া, caption লেখা (Phase 5-এর AI router), ছবি আঁকা, আর Telegram, Facebook Page ও Instagram-এ post করা, নিজে নিজে, দিনে ২-৩টি। কোড `automation/social/` (job, ছবি আঁকা), `src/lib/social/` (বাছাই, hashtag, লেখা সাজানো, platform-এ পাঠানো), admin screen `/admin/social`, config `config/social.json`, আর `supabase/migrations/0007_social.sql`।
+
+**শুরুতেই যা জানা দরকার:** `/admin/social`-এর মূল switch **বন্ধ** অবস্থায় শুরু হয়। চালু না করা পর্যন্ত নির্ধারিত সময়ে job কিছুই post করে না। আগে dry-run করে আসল caption ও ছবি নিজের চোখে দেখুন (নিচে ধাপ ৪)।
+
+1. Supabase SQL Editor-এ `supabase/migrations/0007_social.sql` run করুন (0006-এর পরে)। এটা `social_posts`-এ দরকারি কলাম, ছবির public bucket `social-creatives`, settings-এর শুরুর মান (বন্ধ, দিনে ৩, ১৪ দিন পুনরাবৃত্তি নয়, শুধু Telegram) আর পণ্য বাছাইয়ের function বানায়।
+2. **Telegram:** channel বানান, bot-কে channel-এর admin করুন (post করার অনুমতিসহ)। `TELEGRAM_CHANNEL_ID` = `@channel_username` অথবা private channel হলে `-100…` নম্বর। `TELEGRAM_BOT_TOKEN` আর `TELEGRAM_ADMIN_CHAT_ID` (ব্যর্থতার alert এখানে আসে) আগের মতোই।
+3. **GitHub repo > Settings > Secrets and variables > Actions**-এ secret যোগ করুন (আগেরগুলোর বাইরে নতুন): `TELEGRAM_CHANNEL_ID`, এবং Facebook/Instagram চাইলে `META_PAGE_ID`, `META_PAGE_ACCESS_TOKEN`, `META_IG_USER_ID`। Caption-এর জন্য Phase 5-এর AI key-গুলোই লাগে (`GEMINI_API_KEY` ইত্যাদি), না থাকলে সাধারণ template caption যায়। `NEXT_PUBLIC_SITE_URL` অবশ্যই আপনার আসল সাইটের ঠিকানা হতে হবে, নইলে job post-এর লিংক ভুল হবে বলে কিছুই post করে না। Cloudflare-এ নতুন কিছু লাগে না। Variables ট্যাবে চাইলে `META_GRAPH_VERSION` দিতে পারেন (ডিফল্ট `v26.0`; Meta নতুন version আনলে এখানে বদলান)।
+4. **আগে dry-run:** GitHub > Actions > **Social posting** > Run workflow > mode `dry-run`। কিছু post হয় না, database-ও বদলায় না। Run শেষে Summary পেজে caption ও কোন product বাছা হলো দেখাবে, আর run-এর নিচে **social-preview** নামে একটা download থাকবে: তাতে ছবি (JPEG) ও প্রতিটি platform-এর পুরো লেখা। এখানে দেখুন: (ক) ছবিতে supplier-এর watermark বা লোগো আছে কিনা, (খ) বাংলা caption স্বাভাবিক শোনায় কিনা, (গ) দাম ঠিক কিনা। ছবির কিনারায় watermark থাকলে `config/social.json`-এ `image.cropEdgesPercent` (০-১৫) বাড়ান, ছবির চারদিক থেকে ততটা কেটে নেওয়া হবে।
+5. **চালু করুন:** `/admin/social`-এ "Post automatically" টিক দিন, কোন platform চাই বেছে নিন, **Save settings**। প্রথমে শুধু Telegram রেখে দু-একদিন দেখুন, তারপর Facebook ও Instagram যোগ করুন। Platform-এর secret না থাকলে সেটা বাদ যায় আর screen-এ কোন secret নেই তা লেখা থাকে।
+6. **সময়:** GitHub Actions রোজ বাংলাদেশ সময় ১১:০০, ১৭:০০, ২১:০০-এ চলে (`.github/workflows/social.yml`-এর `cron`, UTC-তে ০৫, ১১, ১৫ টা; GitHub মাঝে আধঘণ্টা দেরি করতে পারে)। প্রতি run-এ **একটি** নতুন পণ্য সব চালু platform-এ যায়। দিনের সীমা (ডিফল্ট ৩) "বাংলাদেশের দিন" ধরে গোনা হয়। সময় বদলাতে `cron` বদলান।
+7. হাতে একটা পণ্য post: Actions > Social posting > Run workflow > mode `post`, "product" ঘরে পণ্যের code বা address-নাম। এটা দিনের সীমা ও পুনরাবৃত্তির নিয়ম মানে না (তবে একই পণ্য একই দিনে একই platform-এ দুইবার যায় না)।
+
+**কোন পণ্য যায়:** দেখা যায় (hidden নয়), discontinued নয়, stock-এ আছে, দাম আছে, ছবি আছে, আর গত N দিনে (settings-এ, ডিফল্ট ১৪) post হয়নি বা অপেক্ষায় নেই। এর মধ্যে নতুন পণ্য (`newProductDays`, ডিফল্ট ৭ দিন) আর ছাড়ের পণ্য আগে; একই category বারবার না আসতে একটু কমানো হয়; একটু এলোমেলোভাবও আছে। নিয়ম `src/lib/social/select.ts`-এ।
+
+**ছবি:** কোড দিয়ে আঁকা, AI নয়, বিনামূল্যে। গাঢ় সবুজ জমি, সাদা কার্ডে supplier-এর ছবি (পুরোটা দেখায়, কাটা হয় না), দাম, ক্যাশ অন ডেলিভারি, সাইটের নাম। ছাড় থাকলে "২৫% OFF" badge ও কাটা দাম। তিনটি shape: `1:1`, `4:5`, `9:16`। প্রতিটি platform কোনটা নেবে `config/social.json`-এর `platforms.<নাম>.size`-এ (ডিফল্ট সবাই `4:5`)। `9:16` আঁকা যায়, কিন্তু Story হিসেবে post করার অংশ এখনো বানানো হয়নি। ছবি Supabase Storage-এর `social-creatives` bucket-এ জমে (পণ্য-ভেদে প্রায় ৭০-১০০ KB), Instagram সেখান থেকে ছবি নেয়।
+
+**Caption ও hashtag:** Phase 5-এর `caption` task: description থেকে হালকা বাংলা rewrite, তথ্য ও দাম অপরিবর্তিত, emoji নেই, "গ্যারান্টি/ফ্রি ডেলিভারি/রিফান্ড" ধরনের প্রতিশ্রুতি নেই। তারপর যোগ হয় পণ্যের লিংক ("অর্ডার করুন: …") আর hashtag (আগে দোকানের tag, তারপর category-র নাম থেকে বানানো tag, `config/social.json`-এর `hashtags.byCategory` থেকে বাড়তি tag, তারপর সবার জন্য `base`)। প্রতি platform-এ সর্বোচ্চ কয়টা tag: `hashtags.perPlatform` (ডিফল্ট ৫, ৫, ১০)। Telegram ও Facebook-এর লিংকে `utm_source=…` যুক্ত থাকে। Instagram লিংক ক্লিক করার মতো করে না, তাই সেখানে `https://` ছাড়া সাধারণ লেখা হিসেবে যায়। `byCategory`-র key হলো category-র slug (category পেজের ঠিকানার শেষ অংশ)।
+
+**ছাড় দেখানো:** `showDiscount` (`config/social.json`; env `SOCIAL_SHOW_DISCOUNT=false` দিয়েও বন্ধ করা যায়)। বন্ধ থাকলে ছবিতে badge ও কাটা দাম, caption-এ ছাড়ের কথা, আর বাছাইয়ে ছাড়ের অগ্রাধিকার সব যায়। মনে রাখবেন: যে কাটা দাম কখনো আসল দাম ছিল না তা বিজ্ঞাপনে বিভ্রান্তিকর হতে পারে (Phase 1-এ একই সতর্কতা)।
+
+**ব্যর্থ হলে:**
+- Rate limit, server error, কানেকশন না হওয়া: `retryDelayMinutes` (ডিফল্ট ৩০ মিনিট; platform নিজে সময় বললে সেটা) পরে পরের run-এ আবার, মোট `maxAttempts` (ডিফল্ট ৩) বার। Retry-র আগে দেখা হয় পণ্য এখনো stock-এ আছে ও দাম একই কিনা; না হলে post বাতিল (skipped), ভুল দামের post যায় না।
+- Token মেয়াদ শেষ বা অনুমতি নেই, ছবি/লেখা প্রত্যাখ্যাত: **retry হয় না**, সাথে সাথে Telegram-এ alert।
+- **"uncertain":** request হয়তো পৌঁছে গিয়েছিল কিন্তু উত্তর আসেনি (timeout, সংযোগ কেটে যাওয়া, Instagram-এর publish ধাপে server error)। আবার চেষ্টা করলে দুইবার post হতে পারে, তাই job থামে ও আপনাকে জানায়। Page-এ দেখে নিন, গিয়ে থাকলে **Skip**, না গিয়ে থাকলে **Retry**।
+- যে post শেষ পর্যন্ত ব্যর্থ, তার জন্য admin Telegram chat-এ **একবার** alert যায় (`/admin/social`-এর লিংকসহ)।
+- Job মাঝপথে থেমে গেলে অর্ধেক হয়ে থাকা post (৩০ মিনিটের বেশি পুরোনো) পরের run "uncertain" চিহ্ন দিয়ে আপনার দেখার জন্য রাখে।
+
+**`/admin/social`:** চালু/বন্ধ, দিনে কয়টা, পুনরাবৃত্তির দিন, platform বাছাই (কোন secret বাকি তা সহ), আজ কয়টা গেল, শেষ ৪০টা post (অবস্থা, caption, পোস্টের লিংক, ছবি, ত্রুটি), আর **Retry** ও **Skip** বোতাম। Retry চাপলে পরের নির্ধারিত run পোস্টটা আবার চেষ্টা করে।
+
+**Meta (Facebook/Instagram) নিয়ে:**
+- Page access token দরকার, `pages_manage_posts` ও `pages_read_engagement` অনুমতিসহ। Instagram-এর জন্য Instagram Business/Creator account Facebook Page-এর সাথে যুক্ত থাকতে হবে, আর অনুমতি `instagram_basic` ও `instagram_content_publish`। `META_IG_USER_ID` হলো সেই Instagram account-এর ID (Page-এর `instagram_business_account` থেকে পাবেন)।
+- Meta app **Development mode**-এ থাকলে app-এর admin/developer role-ধারী আপনার নিজের Page ও Instagram-এ post চলে। অন্য কারো Page-এ বা সবার জন্য চালু করতে App Review লাগে (Phase 7/8)।
+- স্থায়ী (long-lived) Page token বানান, নইলে কিছুদিন পর মেয়াদ শেষ হয়ে post থেমে যাবে; তখন Telegram alert আসবে ("renew the token")। নতুন token GitHub secret-এ বসান।
+- Instagram-এ দিনে API দিয়ে post-এর একটা সীমা আছে (Meta-র নথি অনুযায়ী বদলায়); দিনে ২-৩টায় সমস্যা হওয়ার কথা নয়।
+
+নিজের machine-এ: `.env.local`-এ key বসিয়ে `npm run social:dry` (ছবি ও লেখা `out/social-preview`-এ), `npm run social` (আসল post, শুধু `/admin/social` চালু থাকলে), `npm run social -- --product=MS-4821`।
+
+নতুন environment variable (`.env.example`-এ যোগ করুন): `TELEGRAM_CHANNEL_ID`, `META_PAGE_ID`, `META_PAGE_ACCESS_TOKEN`, `META_IG_USER_ID` (এগুলো `src/lib/env.ts`-এ আগে থেকেই তালিকাভুক্ত), আর ঐচ্ছিক `META_GRAPH_VERSION`, `SOCIAL_SHOW_DISCOUNT`।
+
+## Phase 7: Comment ও Messenger bot
+
+Facebook/Instagram post-এর comment আর Facebook Messenger-এর মেসেজের উত্তর নিজে নিজে দেওয়া: দাম ও stock বলা, Messenger-এ অর্ডার নেওয়া, আর দরকারে মানুষের হাতে দেওয়া। কোড `src/lib/bot/` (সব যুক্তি), webhook `src/app/api/meta/webhook/route.ts`, scheduled job `automation/bot/run.ts`, admin screen `/admin/inbox`, আর `supabase/migrations/0008_bot.sql`।
+
+**শুরুতেই যা জানা দরকার:** `/admin/inbox`-এর মূল switch **বন্ধ** অবস্থায় শুরু হয়। বন্ধ থাকলে Meta-র মেসেজ জমা হয় ও Inbox-এ দেখা যায়, কিন্তু কাউকে উত্তর যায় না। আগে নিজের বা বন্ধুর account দিয়ে পরীক্ষা করুন, তারপর চালু করুন।
+
+**কীভাবে কাজ করে:**
+- Meta প্রতিটি comment/মেসেজ আপনার সাইটের `/api/meta/webhook`-এ পাঠায়। সাইট app secret দিয়ে সই (`X-Hub-Signature-256`) মিলিয়ে দেখে; না মিললে বা secret না থাকলে কিছুই নেয় না। ঘটনাগুলো আগে `bot_events` queue-তে লেখা হয়, তারপর Meta-কে `200` দেওয়া হয় (queue-তে লিখতে না পারলে `500`, Meta তখন আবার পাঠায়)। একই ঘটনা Meta দুইবার পাঠালেও একবারই চলে।
+- উত্তর তৈরির কাজ response-এর পরে (`waitUntil`) চলে, একবারে সর্বোচ্চ ২টি ঘটনা। বাকিগুলো, আর যেগুলো আবার চেষ্টা করতে হবে, সেগুলো GitHub Actions-এর **Comment and Messenger bot** job (প্রতি ৩০ মিনিটে) তুলে নেয়। এই job ৬০ দিনের বেশি পুরোনো মেসেজ ও comment মুছেও দেয় (গোপনীয়তা)।
+- **Comment:** AI router দিয়ে sort করে: price, stock, order, complaint, spam, other (AI না পেলে keyword নিয়ম)। price/stock/order/complaint-এ বাংলায় উত্তর যায়, পণ্য চেনা গেলে লিংকসহ। দাম ও stock সবসময় database থেকে, AI থেকে নয়, আর উত্তর Phase 5-এর পরীক্ষা (ভাষা, সংখ্যা, নিষিদ্ধ প্রতিশ্রুতি) পার হলে তবেই যায়। Spam, emoji-only, "other", আর comment-এর নিচে অন্যের উত্তরে লেখা comment-এ কিছু যায় না। Complaint-এ উত্তরও যায়, সাথে Telegram alert।
+- **বৈচিত্র্য ও সীমা:** প্রতিটি ধরনের ৩টি করে template লেখা আছে, আর সাম্প্রতিক উত্তরের মতো লেখা হলে বদলে অন্যটি যায়; AI-কেও আগের উত্তরগুলো দেখিয়ে "অন্যভাবে লেখো" বলা হয়। সীমা (Inbox-এ বদলানো যায়): পুরো page-এ ঘণ্টায় ২০ ও দিনে ১০০টি comment-উত্তর, একজনকে দিনে সর্বোচ্চ ২টি, Messenger-এ একজনকে ঘণ্টায় ১২টি bot-মেসেজ।
+- **Messenger:** পণ্যের নাম, code বা সাইটের লিংক পাঠালে দাম, stock, আর (থাকলে) size/colour-এর তালিকা জানায়, উত্তরের লেখা কোড দিয়ে database-এর সারি থেকে বানানো। "অর্ডার করতে চাই" বললে ধাপে ধাপে নেয়: size/colour, সংখ্যা, নাম, মোবাইল, জেলা (বাংলা বা ইংরেজি), থানা, ঠিকানা, তারপর সারসংক্ষেপ দেখিয়ে "হ্যাঁ" চায়। অর্ডার ওয়েবসাইটের একই কোডে (`submitOrder`) যায়, আপনার Telegram alert-সহ, আর অর্ডার-key আগে থেকেই ঠিক করা থাকে তাই দুইবার "হ্যাঁ" লিখলেও একটাই অর্ডার হয়। যেকোনো ধাপে "বাতিল" চলে। ৩ বার ভুল উত্তর বা না-বোঝা মেসেজে মানুষের হাতে যায়।
+- **মানুষের হাতে দেওয়া:** কেউ মানুষ চাইলে, অভিযোগ করলে, বা bot অর্ডার বসাতে না পারলে (তখন Telegram alert-এ গ্রাহকের সব তথ্য থাকে, আপনি হাতে বসাতে পারেন) bot ওই ব্যক্তির জন্য চুপ হয়ে যায়। আপনি Page inbox (Meta Business Suite) থেকে নিজে উত্তর দিলে bot নিজে থেকেই সরে যায়। আবার চালু করতে `/admin/inbox`-এ **Resume bot**।
+- Meta শুধু গ্রাহকের শেষ মেসেজের ২৪ ঘণ্টার মধ্যে উত্তর দিতে দেয়; bot ২৩.৫ ঘণ্টার পরের মেসেজে উত্তর দেয় না, বরং Inbox-এ আপনার জন্য চিহ্ন দেয়।
+
+**সেটআপ:**
+1. Supabase SQL Editor-এ `supabase/migrations/0008_bot.sql` run করুন (0007-এর পরে)।
+2. **Cloudflare (সাইট)-এ secret/variable:** `META_APP_SECRET` (Meta app > Settings > Basic), `META_WEBHOOK_VERIFY_TOKEN` (আপনার বানানো যেকোনো দীর্ঘ এলোমেলো লেখা), `META_PAGE_ACCESS_TOKEN`, `META_PAGE_ID`, `META_IG_USER_ID` (Instagram চাইলে)। Telegram-এর তিনটি আগের মতোই।
+3. **GitHub:** Secrets-এ `META_PAGE_ID`, `META_PAGE_ACCESS_TOKEN`, `META_IG_USER_ID`, Phase 5-এর AI key, `TELEGRAM_*`, `NEXT_PUBLIC_*` (Phase 6-এ দেওয়াগুলোই)। নতুন কিছু লাগে না।
+4. **Meta app > Webhooks:** Callback URL `https://আপনার-সাইট/api/meta/webhook`, Verify token = `META_WEBHOOK_VERIFY_TOKEN`। **Page** object-এ subscribe করুন: `messages`, `messaging_postbacks`, `message_echoes`, `feed`। Instagram চাইলে **Instagram** object-এ `comments`। তারপর Page-কে app-এ subscribe করুন (Messenger > Settings > "Add subscriptions", অথবা `POST /{page-id}/subscribed_apps` সেই fields-সহ)।
+5. **অনুমতি (Page token):** `pages_messaging`, `pages_manage_engagement`, `pages_read_engagement`, `pages_show_list`; Instagram comment-এর জন্য `instagram_manage_comments`।
+6. `/admin/inbox` খুলুন: Status অংশে কোন secret বাকি দেখাবে। সীমাগুলো দেখে **Save settings**, তারপর "Answer comments and messages automatically" টিক দিয়ে চালু করুন।
+7. বন্ধুর account দিয়ে আপনার একটি post-এ "দাম কত?" comment করুন, আর Page-এ মেসেজ পাঠিয়ে একটি পুরো অর্ডার করে দেখুন।
+
+**Meta-র নিয়ম যা মনে রাখা দরকার:** Meta app **Development mode**-এ থাকলে শুধু app-এ role থাকা মানুষের (admin/developer/tester) মেসেজ ও comment আপনার webhook-এ পৌঁছায়। আসল গ্রাহকের জন্য `pages_messaging` ও বাকি অনুমতির **App Review** (এবং সম্ভবত Business Verification) লাগে। এটা সময় নেয়, তাই এখনই আবেদন শুরু করুন।
+
+**ব্যর্থ হলে:** Rate limit বা সংযোগ সমস্যায় comment-উত্তর পরের job run-এ আবার চেষ্টা হয় (সর্বোচ্চ ৩ বার)। Token মেয়াদ শেষ বা অনুমতি নেই হলে retry হয় না, আর Telegram-এ একবার alert যায়। উত্তর গেছে কিনা নিশ্চিত না হলে (timeout) তা আর পাঠানো হয় না: Inbox-এ লাল সতর্কতা দেখায়, Page-এ দেখে নিন। Messenger উত্তর পাঠানো না গেলে ওই আলাপে "Needs you" চিহ্ন পড়ে।
+
+**গোপনীয়তা:** গ্রাহকের মেসেজ ও comment `messages`, `bot_comments`, `bot_events`-এ জমে এবং ৬০ দিন পরে মুছে যায় (`npm run bot -- --days=30` দিয়ে কমানো যায়, সর্বনিম্ন ৭)। Comment-এর লেখা AI provider-এ যায় (sort ও উত্তরের জন্য), আর Messenger-এর লেখা শুধু তখন যায় যখন keyword নিয়মে বোঝা যায়নি। Gemini ও OpenRouter-এর free model আপনার লেখা training-এ ব্যবহার করতে পারে। আপনার Privacy Policy-তে (Phase 8) এটা লিখতে হবে।
+
+নিজের machine-এ: `npm run bot` (queue-র বাকি কাজ ও clean-up), `npm run bot -- --no-prune`।
+
+নতুন environment variable (`.env.example`-এ যোগ করুন): সবগুলো `src/lib/env.ts`-এ আগে থেকেই আছে (`META_APP_SECRET`, `META_WEBHOOK_VERIFY_TOKEN`, `META_PAGE_ACCESS_TOKEN`, `META_PAGE_ID`, `META_IG_USER_ID`)।

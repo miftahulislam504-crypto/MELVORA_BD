@@ -1,0 +1,161 @@
+@import "tailwindcss";
+
+/* MIx Shop BD design tokens. One brand colour (Deep Emerald) on white, neutral greys, semantic colours for state only. */
+@theme {
+  --font-sans: "Inter Variable", ui-sans-serif, system-ui, "Segoe UI", "Noto Sans Bengali", "Noto Sans", sans-serif;
+  --font-display: "Manrope Variable", "Inter Variable", ui-sans-serif, system-ui, sans-serif;
+
+  --color-brand-50: #eef7f4;
+  --color-brand-100: #d6ece5;
+  --color-brand-200: #aed9cc;
+  --color-brand-300: #7fc0ae;
+  --color-brand-400: #4a9f8a;
+  --color-brand-500: #1f7f6a;
+  --color-brand-600: #0f6b57;
+  --color-brand-700: #0b5d4b;
+  --color-brand-800: #084a3c;
+  --color-brand-900: #063a2f;
+
+  --color-ink: #17191b;
+  --color-muted: #5c6369;
+  --color-line: #e4e7e9;
+  --color-canvas: #ffffff;
+  --color-surface: #f5f6f6;
+
+  --color-sale: #b91c1c;
+  --color-success: #15803d;
+  --color-warning: #b45309;
+  --color-danger: #b42318;
+
+  --radius-control: 0.625rem;
+  --radius-card: 1rem;
+
+  --shadow-card: 0 1px 2px rgb(23 25 27 / 0.05), 0 10px 28px -14px rgb(23 25 27 / 0.14);
+  --shadow-pop: 0 24px 60px -20px rgb(23 25 27 / 0.28);
+}
+
+@layer base {
+  html {
+    -webkit-text-size-adjust: 100%;
+    scroll-behavior: smooth;
+  }
+  body {
+    background: var(--color-canvas);
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+  }
+  h1, h2, h3, h4 {
+    font-family: var(--font-display);
+    letter-spacing: -0.02em;
+  }
+  :focus-visible {
+    outline: 2px solid var(--color-brand-600);
+    outline-offset: 2px;
+  }
+  ::selection {
+    background: var(--color-brand-100);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    html { scroll-behavior: auto; }
+    *, *::before, *::after {
+      animation-duration: 0.01ms !important;
+      transition-duration: 0.01ms !important;
+    }
+  }
+}
+
+/* Buttons: 48px minimum height for comfortable touch targets. */
+@layer components {
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    min-height: 3rem;
+    padding: 0 1.5rem;
+    border-radius: var(--radius-control);
+    border: 1px solid transparent;
+    font-weight: 600;
+    font-size: 0.9375rem;
+    transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease;
+    cursor: pointer;
+  }
+  .btn-primary {
+    background: var(--color-brand-700);
+    color: #fff;
+  }
+  .btn-primary:hover { background: var(--color-brand-800); }
+  .btn-outline {
+    background: #fff;
+    color: var(--color-ink);
+    border-color: var(--color-ink);
+  }
+  .btn-outline:hover { background: var(--color-ink); color: #fff; }
+}
+
+/* Storefront additions (Phase 2) */
+@layer components {
+  .btn-light {
+    background: #fff;
+    color: var(--color-brand-800);
+  }
+  .btn-light:hover { background: var(--color-brand-50); }
+
+  /* Pill link used for categories and sort options. */
+  .chip {
+    display: inline-flex;
+    align-items: center;
+    min-height: 2.25rem;
+    padding: 0 0.875rem;
+    border-radius: 999px;
+    border: 1px solid var(--color-line);
+    background: #fff;
+    color: var(--color-ink);
+    font-size: 0.875rem;
+    font-weight: 500;
+    white-space: nowrap;
+    transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease;
+  }
+  .chip:hover { border-color: var(--color-ink); }
+  .chip-solid {
+    background: var(--color-brand-700);
+    border-color: var(--color-brand-700);
+    color: #fff;
+  }
+  .chip-solid:hover { background: var(--color-brand-800); border-color: var(--color-brand-800); }
+
+  .skeleton {
+    background: linear-gradient(90deg, var(--color-surface) 25%, #ebeded 37%, var(--color-surface) 63%);
+    background-size: 400% 100%;
+    animation: skeleton-shimmer 1.4s ease infinite;
+    border-radius: var(--radius-control);
+  }
+
+  /* Product description: the sync keeps only simple tags, so these few rules are enough. */
+  .rich-text { color: var(--color-ink); line-height: 1.7; font-size: 0.9375rem; }
+  .rich-text > * + * { margin-top: 0.875rem; }
+  .rich-text h3, .rich-text h4 { font-weight: 700; margin-top: 1.25rem; }
+  .rich-text ul { list-style: disc; padding-left: 1.25rem; }
+  .rich-text ol { list-style: decimal; padding-left: 1.25rem; }
+  .rich-text li + li { margin-top: 0.25rem; }
+  .rich-text table { width: 100%; border-collapse: collapse; font-size: 0.875rem; }
+  .rich-text th, .rich-text td { border: 1px solid var(--color-line); padding: 0.5rem 0.625rem; text-align: left; }
+  .rich-text th { background: var(--color-surface); font-weight: 600; }
+
+  /* Policy pages (delivery, returns, refund, privacy, terms): plain readable text. */
+  .policy { color: var(--color-ink); line-height: 1.75; font-size: 1rem; max-width: 46rem; }
+  .policy > * + * { margin-top: 0.875rem; }
+  .policy h2 { font-size: 1.25rem; font-weight: 700; margin-top: 2rem; }
+  .policy ul { list-style: disc; padding-left: 1.25rem; }
+  .policy li + li { margin-top: 0.375rem; }
+  .policy a { color: var(--color-brand-700); text-decoration: underline; text-underline-offset: 2px; }
+  .policy table { width: 100%; border-collapse: collapse; font-size: 0.9375rem; }
+  .policy th, .policy td { border: 1px solid var(--color-line); padding: 0.5rem 0.75rem; text-align: left; }
+  .policy th { background: var(--color-surface); font-weight: 600; }
+}
+
+@keyframes skeleton-shimmer {
+  0% { background-position: 100% 50%; }
+  100% { background-position: 0 50%; }
+}

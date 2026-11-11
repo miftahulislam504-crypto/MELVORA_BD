@@ -7,7 +7,7 @@ export interface AdminReply<T> {
 }
 
 /** Call an admin API route with the signed-in person's token. Status 401 means there is no sign-in. */
-export async function adminFetch<T = Record<string, unknown>>(path: string, init: { method?: "GET" | "PATCH" | "PUT" | "POST"; body?: unknown } = {}): Promise<AdminReply<T>> {
+export async function adminFetch<T = Record<string, unknown>>(path: string, init: { method?: "GET" | "PATCH" | "PUT" | "POST" | "DELETE"; body?: unknown } = {}): Promise<AdminReply<T>> {
   const token = await getAccessToken();
   if (!token) return { status: 401, data: null };
   const response = await fetch(path, {

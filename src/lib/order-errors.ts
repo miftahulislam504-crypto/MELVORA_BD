@@ -13,6 +13,7 @@ export type OrderErrorCode =
   | "variant_unavailable"
   | "variant_required"
   | "price_changed"
+  | "order_declined"
   | "server_error";
 
 export interface OrderFailure {
@@ -36,6 +37,9 @@ const KNOWN: OrderErrorCode[] = [
   "variant_required",
   "price_changed",
 ];
+
+/** A blocked customer. The answer says nothing about why, so the list cannot be probed. Returned by create_order as { blocked: true }, not raised. */
+export const ORDER_DECLINED: OrderFailure = { code: "order_declined", status: 403, message: "We could not accept this order online. Please contact us to place it." };
 
 export const GENERIC_FAILURE: OrderFailure = { code: "server_error", status: 500, message: "We could not place your order. Please try again in a moment." };
 

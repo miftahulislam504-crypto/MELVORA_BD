@@ -137,3 +137,28 @@ test("claimOrder links only an unlinked order that matches both number and phone
   assert.equal((await claimOrder({ orderNo: "1001", phone: "01712345678" }, { claim: claim([]) })).status, 404);
   assert.equal((await claimOrder({ orderNo: "nope", phone: "01712345678" }, { claim: claim([{}]) })).status, 404);
 });
+
+// ---------------------------------------------------------------- Phase 10: blocked customers and warning signs
+
+test("a blocked customer gets a neutral refusal: no order, no alert, and nothing about why", async () => {
+  const { d, notices } = deps({ data: { blocked: true }, error: null });
+  const res = await submitOrder({ body: okBody(), customerId: null }, d);
+  assert.equal(res.status, 403);
+  assert.deepEqual(res.body, { ok: false, error: { code: "order_declined", message: "We could not accept this order online. Please contact us to place it." } });
+  assert.equal(notices.length, 0);
+  assert.doesNotMatch(JSON.stringify(res.body), /block|list|fraud|fake/i);
+});
+
+test("warning signs from the database reach the alert; unknown ones are dropped", async () => {
+  const { d, notices } = deps({ data: { id: "ord-2", order_no: "MSB-1002", subtotal: 549, shipping_fee: 60, total: 609, duplicate: false, risk_flags: ["past_cancelled", "bogus"] }, error: null });
+  const res = await submitOrder({ body: okBody(), customerId: null }, d);
+  assert.equal(res.status, 201);
+  assert.deepEqual(res.body, { ok: true, orderNo: "MSB-1002", subtotal: 549, shippingFee: 60, total: 609, duplicate: false }, "the customer is never told about flags");
+  assert.deepEqual((notices[0] as { riskFlags: string[] }).riskFlags, ["past_cancelled"]);
+});
+
+test("an order without flags has an empty list", async () => {
+  const { d, notices } = deps();
+  await submitOrder({ body: okBody(), customerId: null }, d);
+  assert.deepEqual((notices[0] as { riskFlags: string[] }).riskFlags, []);
+});

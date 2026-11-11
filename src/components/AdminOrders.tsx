@@ -5,6 +5,7 @@ import { useState } from "react";
 import { useAdminResource } from "@/lib/admin-client";
 import { ORDER_FILTERS, type AdminListItem, type OrderFilterKey } from "@/lib/admin-orders";
 import { formatAgo, formatPrice } from "@/lib/format";
+import { RISK_SHORT } from "@/lib/risk";
 import AdminStatusBadge from "./AdminStatusBadge";
 
 interface ListReply {
@@ -68,10 +69,11 @@ export default function AdminOrders({ initialFilter }: { initialFilter: OrderFil
                   <span className="font-semibold text-ink">{formatPrice(o.total)}</span>
                   <span className="text-xs text-muted">{formatAgo(o.createdAt)}</span>
                 </div>
-                {(o.delayedHours !== null || o.unavailable) && (
+                {(o.delayedHours !== null || o.unavailable || o.riskFlags.length > 0) && (
                   <p className="mt-2 flex flex-wrap gap-2 text-xs font-semibold">
                     {o.delayedHours !== null && <span className="rounded-full bg-red-50 px-2 py-0.5 text-danger">Waiting {Math.round(o.delayedHours)} h</span>}
                     {o.unavailable && <span className="rounded-full bg-amber-50 px-2 py-0.5 text-amber-800">Item out of stock</span>}
+                    {o.riskFlags.length > 0 && <span className="rounded-full bg-amber-50 px-2 py-0.5 text-amber-800">Check: {o.riskFlags.map((f) => RISK_SHORT[f] ?? f).join(", ")}</span>}
                   </p>
                 )}
               </Link>

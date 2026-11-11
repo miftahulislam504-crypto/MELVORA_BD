@@ -17,6 +17,7 @@ const base: AdminOrder = {
       product: { slug: "tee", supplierProductId: 12, productCode: null, inStock: true, discontinued: false, visible: true, costPrice: 400 }, variants: [] },
   ],
   events: [], margin: 0, marginIncomplete: false,
+  riskFlags: [],
 };
 
 test("the sheet has what the supplier's form asks for", () => {

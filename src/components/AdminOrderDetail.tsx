@@ -6,6 +6,7 @@ import { adminFetch, useAdminResource } from "@/lib/admin-client";
 import type { AdminOrder } from "@/lib/admin-orders";
 import { formatDateTime, formatPrice } from "@/lib/format";
 import { PAYMENT_LABEL, type OrderStatus } from "@/lib/order-status";
+import { RISK_LABEL } from "@/lib/risk";
 import { ACTION_LABEL, ADMIN_STATUS_LABEL, isEnding, TRANSITIONS } from "@/lib/order-transitions";
 import { buildSupplierSheet } from "@/lib/supplier-order";
 import AdminStatusBadge from "./AdminStatusBadge";
@@ -27,6 +28,42 @@ async function patch(orderNo: string, body: Record<string, unknown>): Promise<{ 
   } catch {
     return { error: "We could not reach the server. Please check your connection and try again.", conflict: false };
   }
+}
+
+/** One tap to block this order's phone number. Asks once first, because it refuses every later order from that number. */
+function BlockNumber({ order }: { order: AdminOrder }) {
+  const [step, setStep] = useState<"idle" | "confirm" | "busy" | "done">("idle");
+  const [error, setError] = useState<string | null>(null);
+
+  async function block() {
+    setStep("busy");
+    setError(null);
+    try {
+      const { status, data } = await adminFetch("/api/admin/blocklist", { method: "POST", body: { kind: "phone", value: order.customer.phone, reason: `Order ${order.orderNo}` } });
+      if (status === 200 && data?.ok) return setStep("done");
+      setError(data?.error?.message ?? "We could not block that number. Please try again.");
+    } catch {
+      setError("We could not reach the server. Please check your connection and try again.");
+    }
+    setStep("confirm");
+  }
+
+  if (step === "done") {
+    return <p className="mt-3 text-sm text-muted">{order.customer.phone} is blocked. <Link href="/admin/blocklist" className="font-semibold text-brand-700 hover:underline">Open the blocklist</Link></p>;
+  }
+  if (step === "idle") {
+    return <button type="button" onClick={() => setStep("confirm")} className="mt-3 text-sm font-semibold text-danger hover:underline">Block this number</button>;
+  }
+  return (
+    <div className="mt-3 rounded-control border border-line bg-surface p-3 text-sm">
+      <p className="text-ink">Orders from {order.customer.phone} will be refused at checkout. You can switch it off later in the blocklist.</p>
+      {error && <p role="alert" className="mt-2 text-danger">{error}</p>}
+      <div className="mt-3 flex gap-2">
+        <button type="button" onClick={block} disabled={step === "busy"} className="btn btn-primary min-h-11 px-4 text-sm">{step === "busy" ? "Blocking..." : "Block number"}</button>
+        <button type="button" onClick={() => setStep("idle")} disabled={step === "busy"} className="btn btn-outline min-h-11 px-4 text-sm">Cancel</button>
+      </div>
+    </div>
+  );
 }
 
 function MovePanel({ order, to, onDone, onCancel }: { order: AdminOrder; to: OrderStatus; onDone: (o: AdminOrder) => void; onCancel: () => void }) {
@@ -191,6 +228,16 @@ export default function AdminOrderDetail({ orderNo }: { orderNo: string }) {
         </section>
       )}
 
+      {order.riskFlags.length > 0 && (
+        <section aria-label="Warning signs" className="rounded-card border border-amber-300 bg-amber-50 p-4">
+          <h2 className="text-sm font-bold text-amber-900">Check before confirming</h2>
+          <ul className="mt-2 list-disc space-y-1 pl-5 text-sm text-amber-900">
+            {order.riskFlags.map((f) => <li key={f}>{RISK_LABEL[f] ?? f}</li>)}
+          </ul>
+          <p className="mt-2 text-sm text-amber-900">Call the customer to confirm the order before you send it to the supplier.</p>
+        </section>
+      )}
+
       <section className={card} aria-label="Customer">
         <h2 className="text-lg font-bold text-ink">Customer</h2>
         <p className="mt-2 font-semibold text-ink">{order.customer.name}</p>
@@ -202,6 +249,7 @@ export default function AdminOrderDetail({ orderNo }: { orderNo: string }) {
         <p className="mt-2 text-sm text-ink">{order.address.addressLine}</p>
         <p className="text-sm text-muted">{[order.address.area, order.address.district, order.address.division].filter(Boolean).join(", ")}</p>
         {order.customerNote && <p className="mt-2 rounded-control bg-surface p-2 text-sm"><span className="font-semibold">Customer’s note: </span>{order.customerNote}</p>}
+        <BlockNumber order={order} />
       </section>
 
       <section className={card} aria-label="Items">

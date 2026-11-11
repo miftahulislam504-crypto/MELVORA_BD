@@ -1,4 +1,5 @@
 import { formatPrice } from "./format";
+import { RISK_LABEL } from "./risk";
 import type { OrderNotice } from "./order-service";
 
 export interface AlertItem {
@@ -23,6 +24,9 @@ export function buildOrderAlert(notice: OrderNotice, items: AlertItem[], adminUr
     "Items:",
     ...items.map((i) => `${i.quantity} × ${i.name}${i.variantLabel ? ` — ${i.variantLabel}` : ""} (${formatPrice(i.unitPrice)})`),
   ];
+  if (notice.riskFlags && notice.riskFlags.length > 0) {
+    lines.splice(2, 0, "CHECK BEFORE CONFIRMING:", ...notice.riskFlags.map((f) => `- ${RISK_LABEL[f] ?? f}`));
+  }
   if (c.notes) lines.push("", `Note: ${c.notes}`);
   if (adminUrl) lines.push("", `Open in admin: ${adminUrl}`);
   return lines.join("\n").slice(0, 3500);

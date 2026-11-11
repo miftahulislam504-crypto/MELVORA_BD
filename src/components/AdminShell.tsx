@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
 import { adminFetch } from "@/lib/admin-client";
 import { getBrowserSupabase } from "@/lib/supabase-browser";
+import AdminMfa from "./AdminMfa";
 import { pageWidth } from "./ui";
 
 const NAV = [
@@ -15,10 +16,11 @@ const NAV = [
   { href: "/admin/social", label: "Social" },
   { href: "/admin/inbox", label: "Inbox" },
   { href: "/admin/ai", label: "AI" },
+  { href: "/admin/blocklist", label: "Blocklist" },
   { href: "/admin/settings", label: "Settings" },
 ];
 
-type Gate = { kind: "loading" } | { kind: "ok"; email: string } | { kind: "signed-out" } | { kind: "not-admin"; email: string } | { kind: "setup" } | { kind: "unavailable" } | { kind: "error" };
+type Gate = { kind: "loading" } | { kind: "ok"; email: string } | { kind: "mfa"; mode: "enroll" | "verify" } | { kind: "signed-out" } | { kind: "not-admin"; email: string } | { kind: "setup" } | { kind: "unavailable" } | { kind: "error" };
 
 const card = "mx-auto max-w-md rounded-card border border-line p-5 text-sm";
 
@@ -26,6 +28,7 @@ const card = "mx-auto max-w-md rounded-card border border-line p-5 text-sm";
 export default function AdminShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const [gate, setGate] = useState<Gate>({ kind: "loading" });
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     let cancelled = false;
@@ -33,9 +36,11 @@ export default function AdminShell({ children }: { children: ReactNode }) {
       const supabase = getBrowserSupabase();
       if (!supabase) return void (!cancelled && setGate({ kind: "unavailable" }));
       try {
-        const { status, data } = await adminFetch<{ email?: string }>("/api/admin/me");
+        const { status, data } = await adminFetch<{ email?: string; mfa?: { state?: string } }>("/api/admin/me");
         if (cancelled) return;
-        if (status === 200 && data?.ok) setGate({ kind: "ok", email: String(data.email ?? "") });
+        const mfa = data?.mfa?.state;
+        if (status === 200 && data?.ok && (mfa === "enroll" || mfa === "verify")) setGate({ kind: "mfa", mode: mfa });
+        else if (status === 200 && data?.ok) setGate({ kind: "ok", email: String(data.email ?? "") });
         else if (status === 401) setGate({ kind: "signed-out" });
         else if (status === 403) {
           const { data: session } = await supabase.auth.getSession();
@@ -49,7 +54,7 @@ export default function AdminShell({ children }: { children: ReactNode }) {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [attempt]);
 
   async function signOut() {
     await getBrowserSupabase()?.auth.signOut();
@@ -60,6 +65,16 @@ export default function AdminShell({ children }: { children: ReactNode }) {
     return (
       <div className={`${pageWidth} py-10`}>
         {gate.kind === "loading" && <div className="skeleton mx-auto h-32 max-w-md" aria-busy="true" />}
+        {gate.kind === "mfa" && (
+          <AdminMfa
+            mode={gate.mode}
+            onDone={() => {
+              setGate({ kind: "loading" });
+              setAttempt((n) => n + 1);
+            }}
+            onSignOut={signOut}
+          />
+        )}
         {gate.kind === "signed-out" && (
           <div className={card}>
             <h1 className="text-xl font-extrabold text-ink">Admin</h1>

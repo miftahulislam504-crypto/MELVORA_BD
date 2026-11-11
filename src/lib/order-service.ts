@@ -1,8 +1,9 @@
 import { parseCartItems } from "./cart";
 import { validateCheckout, type CheckoutValues, type FieldErrors } from "./checkout";
-import { GENERIC_FAILURE, parseOrderError, type OrderErrorCode } from "./order-errors";
+import { GENERIC_FAILURE, ORDER_DECLINED, parseOrderError, type OrderErrorCode } from "./order-errors";
 import { normalizeOrderNo, toTrackedOrder } from "./order-view";
 import { normalizeBdPhone } from "./phone";
+import { parseRiskFlags } from "./risk";
 import { computeShipping } from "./shipping";
 
 /**
@@ -20,6 +21,8 @@ export interface OrderNotice {
   orderNo: string;
   total: number;
   customer: CheckoutValues;
+  /** Warning signs found when the order was placed (see risk.ts). Empty for most orders. */
+  riskFlags?: string[];
 }
 
 export interface OrderDeps {
@@ -79,13 +82,14 @@ export async function submitOrder(input: { body: unknown; customerId: string | n
   }
 
   const data = rec(result.data);
+  if (data.blocked === true) return fail(ORDER_DECLINED.status, ORDER_DECLINED.code, ORDER_DECLINED.message);
   if (typeof data.order_no !== "string" || typeof data.id !== "string") return fail(GENERIC_FAILURE.status, GENERIC_FAILURE.code, GENERIC_FAILURE.message);
 
   const duplicate = data.duplicate === true;
   const total = Number(data.total);
   if (!duplicate && deps.notify) {
     try {
-      await deps.notify({ orderId: data.id, orderNo: data.order_no, total, customer: c });
+      await deps.notify({ orderId: data.id, orderNo: data.order_no, total, customer: c, riskFlags: parseRiskFlags(data.risk_flags) });
     } catch {
       // Ignored on purpose.
     }

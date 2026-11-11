@@ -1,6 +1,7 @@
 import { cleanText } from "./checkout";
 import { cleanSearch, parsePage } from "./admin-products";
 import { isOrderStatus, type OrderStatus } from "./order-status";
+import { parseRiskFlags } from "./risk";
 
 export const ORDER_PAGE_SIZE = 20;
 
@@ -31,7 +32,7 @@ export const statusesFor = (filter: OrderFilterKey): readonly OrderStatus[] => O
 
 // ---------------------------------------------------------------- reading orders
 
-export const ADMIN_LIST_SELECT = "order_no, status, created_at, customer_name, customer_phone, shipping_address, total, payment_status, order_items(quantity)";
+export const ADMIN_LIST_SELECT = "order_no, status, created_at, customer_name, customer_phone, shipping_address, total, payment_status, risk_flags, order_items(quantity)";
 
 export interface AdminListItem {
   orderNo: string;
@@ -48,6 +49,8 @@ export interface AdminListItem {
   delayedHours: number | null;
   /** An item in this order is out of stock or gone. */
   unavailable: boolean;
+  /** Warning signs from checkout (see risk.ts). */
+  riskFlags: string[];
 }
 
 const rec = (v: unknown): Record<string, unknown> => (typeof v === "object" && v !== null && !Array.isArray(v) ? (v as Record<string, unknown>) : {});
@@ -77,11 +80,12 @@ export function toAdminListItem(raw: unknown, delayed: Map<string, number>, unav
     paymentStatus: text(r.payment_status),
     delayedHours: delayed.get(orderNo) ?? null,
     unavailable: unavailable.has(orderNo),
+    riskFlags: parseRiskFlags(r.risk_flags),
   };
 }
 
 export const ADMIN_ORDER_SELECT =
-  "order_no, status, payment_method, payment_status, subtotal, shipping_fee, discount_total, total, notes, admin_note, fulfillment_cost, supplier_order_ref, tracking_code, " +
+  "order_no, status, payment_method, payment_status, risk_flags, subtotal, shipping_fee, discount_total, total, notes, admin_note, fulfillment_cost, supplier_order_ref, tracking_code, " +
   "customer_name, customer_phone, customer_email, shipping_address, created_at, updated_at, " +
   "order_items(id, variant_ids, name_snapshot, variant_label, quantity, unit_price, unit_cost, thumbnail_url, products(slug, supplier_product_id, product_code, in_stock, is_discontinued, is_visible, cost_price)), " +
   "order_events(id, status, note, created_at)";
@@ -134,6 +138,8 @@ export interface AdminOrder {
   margin: number;
   /** Some item has no cost on record, so the margin is incomplete. */
   marginIncomplete: boolean;
+  /** Warning signs from checkout (see risk.ts). */
+  riskFlags: string[];
 }
 
 export function toAdminOrder(raw: unknown, variantRows: unknown[]): AdminOrder | null {
@@ -200,6 +206,7 @@ export function toAdminOrder(raw: unknown, variantRows: unknown[]): AdminOrder |
     events,
     margin: items.reduce((sum, i) => (i.unitCost === null ? sum : sum + (i.unitPrice - i.unitCost) * i.quantity), 0),
     marginIncomplete: items.some((i) => i.unitCost === null),
+    riskFlags: parseRiskFlags(r.risk_flags),
   };
 }
 

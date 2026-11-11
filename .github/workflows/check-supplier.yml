@@ -1,0 +1,14 @@
+name: Supplier check
+on: workflow_dispatch
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Test supplier
+        env:
+          BASE: ${{ secrets.SUPPLIER_API_BASE_URL }}
+          K: ${{ secrets.SUPPLIER_API_KEY }}
+          S: ${{ secrets.SUPPLIER_SECRET_KEY }}
+        run: |
+          curl -sL -o out.txt -w "HTTP %{http_code} type=%{content_type} redirects=%{num_redirects}\n" -H "api-key: $K" -H "secret-key: $S" -H "Accept: application/json" "${BASE%/}/product?page=1"
+          head -c 300 out.txt

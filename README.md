@@ -12,7 +12,7 @@ npm run dev
 
 Verify before every delivery: `npm run verify` (typecheck, lint, build).
 
-## Setup (Phase 0)
+## Setup phase 0
 
 1. Supabase
    - supabase.com এ নতুন project খুলুন (free plan)

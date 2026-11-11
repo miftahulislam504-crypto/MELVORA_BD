@@ -51,7 +51,7 @@ jobs:
 
       - name: Encrypt it
         run: |
-          gpg --batch --yes --pinentry-mode loopback --passphrase "$BACKUP_PASSPHRASE" --symmetric --cipher-algo AES256 -o "mix-shop-$(date -u +%Y-%m-%d).dump.gpg" backup.dump
+          gpg --batch --yes --pinentry-mode loopback --passphrase "$BACKUP_PASSPHRASE" --symmetric --cipher-algo AES256 -o "melvora-$(date -u +%Y-%m-%d).dump.gpg" backup.dump
           shred -u backup.dump
         env:
           BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
@@ -59,7 +59,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: db-backup-${{ github.run_id }}
-          path: mix-shop-*.dump.gpg
+          path: melvora-*.dump.gpg
           retention-days: 30
           if-no-files-found: error
 

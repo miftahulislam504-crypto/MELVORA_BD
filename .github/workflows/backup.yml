@@ -1,0 +1,73 @@
+name: Database backup
+
+# Every Friday 21:40 UTC (Saturday 03:40 in Bangladesh). The copy is encrypted, then kept 30 days as a workflow "artifact".
+# Supabase's free plan has no downloadable backups of its own, so this is your safety net. How to restore: README, "Backup and restore".
+on:
+  schedule:
+    - cron: "40 21 * * 5"
+  workflow_dispatch:
+
+concurrency:
+  group: db-backup
+  cancel-in-progress: false
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      # Must be the same as, or newer than, your Supabase Postgres version (Supabase > Project Settings > Database).
+      # New projects use 17. If yours is older it still works; if it is newer, set a repository variable PG_MAJOR.
+      PG_MAJOR: ${{ vars.PG_MAJOR || '17' }}
+    steps:
+      - name: Check the secrets are set
+        run: |
+          [ -n "${{ secrets.SUPABASE_DB_URL }}" ] || { echo "::error::Secret SUPABASE_DB_URL is missing (use the Session pooler connection string)"; exit 1; }
+          [ "${#BACKUP_PASSPHRASE}" -ge 16 ] || { echo "::error::Secret BACKUP_PASSPHRASE is missing or shorter than 16 characters"; exit 1; }
+        env:
+          BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+
+      - name: Install the PostgreSQL client
+        run: |
+          sudo install -d /usr/share/postgresql-common/pgdg
+          sudo curl -fsSL -o /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc https://www.postgresql.org/media/keys/ACCC4CF8.asc
+          echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt noble-pgdg main" | sudo tee /etc/apt/sources.list.d/pgdg.list >/dev/null
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq postgresql-client-${PG_MAJOR}
+
+      - name: Dump the database
+        run: |
+          /usr/lib/postgresql/${PG_MAJOR}/bin/pg_dump "$SUPABASE_DB_URL" --schema=public --no-owner --no-privileges --format=custom --file=backup.dump
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+
+      - name: Check the dump can be read and has the main tables
+        run: |
+          list="$(/usr/lib/postgresql/${PG_MAJOR}/bin/pg_restore --list backup.dump)"
+          for table in orders products customers order_items categories; do
+            echo "$list" | grep -q "TABLE DATA public $table " || { echo "::error::The dump has no data section for $table"; exit 1; }
+          done
+          echo "Dump has $(echo "$list" | grep -c 'TABLE DATA public') tables, $(du -h backup.dump | cut -f1)."
+
+      - name: Encrypt it
+        run: |
+          gpg --batch --yes --pinentry-mode loopback --passphrase "$BACKUP_PASSPHRASE" --symmetric --cipher-algo AES256 -o "mix-shop-$(date -u +%Y-%m-%d).dump.gpg" backup.dump
+          shred -u backup.dump
+        env:
+          BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: db-backup-${{ github.run_id }}
+          path: mix-shop-*.dump.gpg
+          retention-days: 30
+          if-no-files-found: error
+
+      - name: Tell the owner if it failed
+        if: failure()
+        run: |
+          [ -n "$TELEGRAM_BOT_TOKEN" ] && [ -n "$TELEGRAM_ADMIN_CHAT_ID" ] && curl -s -m 15 "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage" \
+            --data-urlencode "chat_id=${TELEGRAM_ADMIN_CHAT_ID}" --data-urlencode "text=Weekly database backup FAILED. Open GitHub > Actions > Database backup." >/dev/null || true
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_ADMIN_CHAT_ID: ${{ secrets.TELEGRAM_ADMIN_CHAT_ID }}

@@ -1,0 +1,68 @@
+name: Social posting
+
+# Scheduled: 11:00, 17:00 and 21:00 Bangladesh time (UTC+6). GitHub may start a run up to about half an hour late.
+# Each run posts at most one new product (to every platform switched on in Admin > Social) and retries failed posts.
+# The master switch in Admin > Social starts OFF: until you turn it on, the scheduled runs do nothing.
+# By hand: Actions > "Social posting" > Run workflow. Mode "dry-run" posts nothing and changes nothing: it saves the pictures
+# and captions as a download ("social-preview") and shows the caption on the Summary page, so you can check them first.
+on:
+  schedule:
+    - cron: "0 5,11,15 * * *"
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "dry-run: nothing is posted. post: really post (needs Admin > Social switched on, unless a product is named)."
+        type: choice
+        options: [dry-run, post]
+        default: dry-run
+      product:
+        description: "Optional product code or address name to post this one product (ignores the daily limit)"
+        type: string
+        required: false
+
+concurrency:
+  group: social-posting
+  cancel-in-progress: false
+
+jobs:
+  post:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Post
+        env:
+          MODE: ${{ github.event_name == 'workflow_dispatch' && inputs.mode || 'post' }}
+          PRODUCT: ${{ inputs.product }}
+          NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          NEXT_PUBLIC_SITE_URL: ${{ secrets.NEXT_PUBLIC_SITE_URL }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_AI_TOKEN: ${{ secrets.CLOUDFLARE_AI_TOKEN }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHANNEL_ID: ${{ secrets.TELEGRAM_CHANNEL_ID }}
+          TELEGRAM_ADMIN_CHAT_ID: ${{ secrets.TELEGRAM_ADMIN_CHAT_ID }}
+          META_PAGE_ID: ${{ secrets.META_PAGE_ID }}
+          META_PAGE_ACCESS_TOKEN: ${{ secrets.META_PAGE_ACCESS_TOKEN }}
+          META_IG_USER_ID: ${{ secrets.META_IG_USER_ID }}
+          META_GRAPH_VERSION: ${{ vars.META_GRAPH_VERSION }}
+        run: |
+          args=()
+          if [ "$MODE" = "dry-run" ]; then args+=(--dry-run); fi
+          if [ -n "$PRODUCT" ]; then args+=("--product=$PRODUCT"); fi
+          npm run social -- "${args[@]}"
+      - name: Save the dry-run pictures and captions
+        if: ${{ always() && github.event_name == 'workflow_dispatch' && inputs.mode == 'dry-run' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: social-preview
+          path: out/social-preview
+          if-no-files-found: ignore

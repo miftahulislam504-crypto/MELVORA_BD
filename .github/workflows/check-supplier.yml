@@ -11,5 +11,4 @@ jobs:
           S: ${{ secrets.SUPPLIER_SECRET_KEY }}
         run: |
           curl -sL -H "api-key: $K" -H "secret-key: $S" -H "Accept: application/json" "${BASE%/}/product?page=1" -o out.json
-          jq -c 'keys' out.json
-          jq -c '(if (.products|type)=="array" then .products[0] else .products.data[0] end) | del(.description, .short_description)' out.json | head -c 3500
+          jq -c '(if (.products|type)=="array" then .products else .products.data end) as $p | ($p[0] | del(.details, .description)), ($p[0] | keys), ([$p[].category] | unique), ([.status, .total, .per_page, .last_page])' out.json | head -c 4500

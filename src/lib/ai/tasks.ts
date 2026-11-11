@@ -9,7 +9,7 @@ import { extractNumbers, type OutputSpec } from "./validate";
  * instructions. The checks (numbers, language, emoji, forbidden promises, fixed choices) limit the damage if a model is fooled anyway.
  */
 
-const SHOP = "MIx Shop BD";
+const SHOP = "MELVORA BD";
 
 /** Promises the shop has not made. Neither AI answers nor templates may contain them. */
 const FORBIDDEN_PROMISES = ["গ্যারান্টি", "গ্যারান্টেড", "guarantee", "ফ্রি ডেলিভারি", "free delivery", "রিফান্ড", "refund", "ওয়ারেন্টি", "warranty", "অরিজিনাল"];

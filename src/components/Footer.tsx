@@ -1,7 +1,9 @@
+import Image from "next/image";
 import Link from "next/link";
 import { getCategories } from "@/lib/catalog";
 import { siteConfig } from "@/lib/config";
 import { contactLines, POLICY_PAGES } from "@/lib/policies";
+import InstallApp from "./InstallApp";
 import { pageWidth } from "./ui";
 
 export default async function Footer() {
@@ -11,7 +13,7 @@ export default async function Footer() {
     <footer className="mt-16 border-t border-line bg-surface">
       <div className={`${pageWidth} grid gap-8 py-10 sm:grid-cols-2 lg:grid-cols-4`}>
         <div>
-          <p className="font-display text-xl font-extrabold text-brand-700">{siteConfig.name}</p>
+          <Image src={siteConfig.logo} alt={siteConfig.name} width={264} height={38} unoptimized className="h-6 w-auto" />
           <p className="mt-2 max-w-sm text-sm text-muted">{siteConfig.description}</p>
           {contact.length > 0 && (
             <ul className="mt-3 space-y-1 text-sm text-muted">
@@ -51,6 +53,7 @@ export default async function Footer() {
               <li key={page.href}><Link href={page.href} className="hover:text-ink">{page.label}</Link></li>
             ))}
           </ul>
+          <InstallApp />
         </div>
       </div>
       <div className="border-t border-line">

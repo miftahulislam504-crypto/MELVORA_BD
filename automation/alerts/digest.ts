@@ -34,5 +34,5 @@ export function buildDigest(input: DigestInput): string | null {
   }
   if (sections.length === 0) return null;
 
-  return ["⚠️ MIx Shop BD needs attention", "", sections.join("\n\n"), "", `Open admin: ${input.adminUrl}`].join("\n").slice(0, 3500);
+  return ["⚠️ MELVORA BD needs attention", "", sections.join("\n\n"), "", `Open admin: ${input.adminUrl}`].join("\n").slice(0, 3500);
 }

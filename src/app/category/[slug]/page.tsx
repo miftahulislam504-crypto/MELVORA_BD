@@ -20,7 +20,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   if (!category) return { title: "Category not found" };
   return {
     title: category.name,
-    description: `Shop ${category.name} at MIx Shop BD. Cash on delivery across Bangladesh.`,
+    description: `Shop ${category.name} at MELVORA BD. Cash on delivery across Bangladesh.`,
     alternates: { canonical: `/category/${category.slug}` },
   };
 }

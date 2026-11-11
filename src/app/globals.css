@@ -1,20 +1,20 @@
 @import "tailwindcss";
 
-/* MIx Shop BD design tokens. One brand colour (Deep Emerald) on white, neutral greys, semantic colours for state only. */
+/* MELVORA BD design tokens. One brand colour (Deep Navy, taken from the logo) on white, neutral greys, semantic colours for state only. */
 @theme {
   --font-sans: "Inter Variable", ui-sans-serif, system-ui, "Segoe UI", "Noto Sans Bengali", "Noto Sans", sans-serif;
   --font-display: "Manrope Variable", "Inter Variable", ui-sans-serif, system-ui, sans-serif;
 
-  --color-brand-50: #eef7f4;
-  --color-brand-100: #d6ece5;
-  --color-brand-200: #aed9cc;
-  --color-brand-300: #7fc0ae;
-  --color-brand-400: #4a9f8a;
-  --color-brand-500: #1f7f6a;
-  --color-brand-600: #0f6b57;
-  --color-brand-700: #0b5d4b;
-  --color-brand-800: #084a3c;
-  --color-brand-900: #063a2f;
+  --color-brand-50: #eff2fb;
+  --color-brand-100: #dde3f6;
+  --color-brand-200: #bcc8ec;
+  --color-brand-300: #8fa4dd;
+  --color-brand-400: #5a78c9;
+  --color-brand-500: #2b4eb0;
+  --color-brand-600: #12318f;
+  --color-brand-700: #001d6b;
+  --color-brand-800: #001551;
+  --color-brand-900: #000e38;
 
   --color-ink: #17191b;
   --color-muted: #5c6369;

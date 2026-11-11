@@ -4,7 +4,7 @@ import { policyConfig } from "@/lib/policies";
 
 export const metadata: Metadata = {
   title: "Return policy",
-  description: "When and how you can return or exchange a product bought from MIx Shop BD.",
+  description: "When and how you can return or exchange a product bought from MELVORA BD.",
   alternates: { canonical: "/returns" },
 };
 

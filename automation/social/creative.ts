@@ -12,11 +12,22 @@ import { SIZE_PX, type CreativeSize } from "../../src/lib/social/types";
  * on any machine, Bengali included) and sharp saves it as a JPEG (Instagram accepts JPEG only).
  */
 
-const BRAND = "MIx Shop BD";
-const GREEN = "#0B5D4B";
-const GREEN_DARK = "#063F33";
+const BRAND = "MELVORA BD";
+
+/** The white logo (public/brand/logo-white.svg) as a data address, so Satori draws it as a picture. Falls back to the plain name if the file is missing. */
+function logoDataUri(): string | null {
+  try {
+    const svg = readFileSync(join(process.cwd(), "public", "brand", "logo-white.svg"));
+    return `data:image/svg+xml;base64,${svg.toString("base64")}`;
+  } catch {
+    return null;
+  }
+}
+const LOGO_RATIO = 264 / 38;
+const GREEN = "#001D6B";
+const GREEN_DARK = "#000F3A";
 const ACCENT = "#F5B301";
-const SOFT = "#CFEBE3";
+const SOFT = "#D5DCF2";
 
 export interface CreativeInput {
   size: CreativeSize;
@@ -26,7 +37,7 @@ export interface CreativeInput {
   compareAtPrice: number | null;
   /** The discount badge. Pass it only when the discount may be shown. */
   discountPercent: number | null;
-  /** Shown top right, for example "mixshop.example". Empty hides it. */
+  /** Shown top right, for example "melvora.example". Empty hides it. */
   siteHost: string;
   /** The supplier photo, any format sharp reads. */
   photo: Buffer;
@@ -101,10 +112,13 @@ export async function renderCreative(input: CreativeInput): Promise<Buffer> {
   const imgW = Math.round(photo.width * scale);
   const imgH = Math.round(photo.height * scale);
 
+  const logo = logoDataUri();
   const header = el(
     "div",
     { width: innerW, height: L.header, alignItems: "center", justifyContent: "space-between", color: "#FFFFFF", fontFamily: FAMILY },
-    el("div", { fontSize: L.header * 0.62, fontWeight: 800, letterSpacing: -0.5 }, BRAND),
+    logo
+      ? h("img", { src: logo, width: Math.round(L.header * 0.62 * LOGO_RATIO), height: Math.round(L.header * 0.62), alt: BRAND })
+      : el("div", { fontSize: L.header * 0.62, fontWeight: 800, letterSpacing: -0.5 }, BRAND),
     input.siteHost ? el("div", { fontSize: L.header * 0.4, fontWeight: 600, color: SOFT }, input.siteHost) : null,
   );
 
@@ -121,7 +135,7 @@ export async function renderCreative(input: CreativeInput): Promise<Buffer> {
     "div",
     { alignItems: "flex-end", fontFamily: FAMILY },
     el("div", { fontSize: L.price, fontWeight: 800, color: "#FFFFFF", lineHeight: 1 }, formatPrice(input.price)),
-    input.compareAtPrice && input.discountPercent ? el("div", { fontSize: L.price * 0.42, fontWeight: 600, color: "#9FD3C6", textDecoration: "line-through", marginLeft: 22, marginBottom: 6 }, formatPrice(input.compareAtPrice)) : null,
+    input.compareAtPrice && input.discountPercent ? el("div", { fontSize: L.price * 0.42, fontWeight: 600, color: "#9FB1E3", textDecoration: "line-through", marginLeft: 22, marginBottom: 6 }, formatPrice(input.compareAtPrice)) : null,
   );
 
   const panel = el(

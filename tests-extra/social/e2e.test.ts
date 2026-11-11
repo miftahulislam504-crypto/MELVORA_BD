@@ -275,7 +275,7 @@ describe("a normal post", () => {
     assert.equal(sent.instagram.length, 1);
     assert.deepEqual(sent.published, ["C1"]);
     assert.match(sent.facebook[0].caption, /অর্ডার করুন: https:\/\/mix-shop\.example\/product\/product-\d\?utm_source=facebook/);
-    assert.match(sent.facebook[0].caption, /#MIxShopBD #MensFashion #Panjabi/);
+    assert.match(sent.facebook[0].caption, /#MelvoraBD #MensFashion #Panjabi/);
     assert.match(sent.instagram[0].caption, /ওয়েবসাইট: mix-shop\.example\/product\/product-\d\n/);
     assert.ok(!sent.instagram[0].caption.includes("utm_"));
     assert.match(sent.instagram[0].image_url, /\/cdn\/\d{4}-\d{2}_/);

@@ -19,7 +19,7 @@ test("the Bengali share ignores links, hashtags, digits, the taka sign and allow
   assert.equal(bengaliRatio("৳৫৪৯ ১২৩ https://shop.example #tag"), null);
   assert.ok((bengaliRatio("Cotton Polo Shirt পণ্য") ?? 1) < 0.5);
   assert.equal(bengaliRatio("Cotton Polo Shirt এখন স্টকে আছে", ["Cotton Polo Shirt"]), 1);
-  assert.equal(bengaliRatio("MIx Shop BD থেকে কিনুন", ["mix shop bd"]), 1);
+  assert.equal(bengaliRatio("MELVORA BD থেকে কিনুন", ["melvora bd"]), 1);
 });
 
 test("plain text: length, emoji, forbidden phrases and reasoning blocks", () => {

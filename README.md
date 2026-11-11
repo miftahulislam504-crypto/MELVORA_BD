@@ -1,4 +1,4 @@
-# MIx Shop BD
+# MELVORA BD
 
 Dropshipping storefront + automation. Stack: Next.js 15, Tailwind v4, Supabase, Cloudflare. Progress: see `progress.md`.
 
@@ -255,7 +255,7 @@ Facebook/Instagram post-এর comment আর Facebook Messenger-এর মে�
 
 **Backup থেকে ফেরত আনা**
 1. GitHub > Actions > Database backup > সর্বশেষ run > Artifacts থেকে `.gpg` ফাইল নামান।
-2. `gpg --decrypt mix-shop-YYYY-MM-DD.dump.gpg > backup.dump` (BACKUP_PASSPHRASE চাইবে)।
+2. `gpg --decrypt melvora-YYYY-MM-DD.dump.gpg > backup.dump` (BACKUP_PASSPHRASE চাইবে)।
 3. নতুন Supabase project-এ SQL Editor-এ `create extension if not exists pg_trgm;` চালান, তারপর `0001`–`0009` migration-গুলো **না চালিয়ে** সরাসরি: `pg_restore --no-owner --no-privileges --dbname "<Session pooler URL>" backup.dump`। শুধু "schema public already exists" সতর্কবার্তা আসা স্বাভাবিক।
 4. Storage bucket দুটি (`product-images`, `social-creatives`) backup-এ নেই, কারণ সেগুলো `public` schema-র বাইরে। SQL Editor-এ `0002_sync.sql` ও `0007_social.sql`-এর `insert into storage.buckets ...` অংশ দুটি আবার চালান (দুটিই `on conflict do nothing`, তাই নিরাপদ)।
 5. `admin_users`-এ নিজের user id আবার বসান (Supabase Auth-এর ব্যবহারকারী backup-এ নেই; গ্রাহকরা নতুন করে account খুলবেন, অর্ডার ও track আগের মতোই কাজ করবে)। পণ্যের ছবি Storage-এ আছে; হারালে sync আবার ছবি বানাবে।

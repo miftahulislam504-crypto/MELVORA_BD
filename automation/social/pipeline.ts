@@ -358,7 +358,7 @@ async function alertFailures(deps: PipelineDeps, report: RunReport): Promise<voi
   if (rows.length === 0) return;
   const lines = rows.slice(0, 10).map((r) => `• ${PLATFORM_LABEL[r.platform]} · ${r.product_name ?? "a product"}${r.product_code ? ` (${r.product_code})` : ""} · ${r.error_kind ?? "failed"}: ${short(r.error ?? "", 140)}${r.price ? ` · ${formatPrice(r.price)}` : ""}`);
   const site = deps.siteUrl.replace(/\/+$/, "");
-  const text = ["⚠️ MIx Shop BD: a social post failed", "", ...lines, rows.length > 10 ? `…and ${rows.length - 10} more` : "", `Open admin: ${site}/admin/social`].filter((l, i, a) => l !== "" || a[i - 1] !== "").join("\n");
+  const text = ["⚠️ MELVORA BD: a social post failed", "", ...lines, rows.length > 10 ? `…and ${rows.length - 10} more` : "", `Open admin: ${site}/admin/social`].filter((l, i, a) => l !== "" || a[i - 1] !== "").join("\n");
   if (await notify(text)) await store.markAlerted(deps.db, rows.map((r) => r.id));
   else report.notes.push("Telegram did not accept the failure alert (or is not configured); it will be sent on the next run.");
 }

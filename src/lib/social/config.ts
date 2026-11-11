@@ -23,7 +23,7 @@ export const DEFAULT_SOCIAL_CONFIG: SocialConfig = {
   retryDelayMinutes: 30,
   showDiscount: true,
   platforms: { telegram: { size: "4:5" }, facebook: { size: "4:5" }, instagram: { size: "4:5" } },
-  hashtags: { base: ["MIxShopBD", "OnlineShopBD", "CashOnDelivery"], perPlatform: { telegram: 5, facebook: 5, instagram: 10 }, byCategory: {} },
+  hashtags: { base: ["MelvoraBD", "OnlineShopBD", "CashOnDelivery"], perPlatform: { telegram: 5, facebook: 5, instagram: 10 }, byCategory: {} },
   image: { cropEdgesPercent: 0 },
 };
 

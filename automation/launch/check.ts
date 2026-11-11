@@ -24,7 +24,7 @@ interface Fetched {
 
 async function get(base: string, path: string): Promise<Fetched | { error: string }> {
   try {
-    const response = await fetch(base + path, { redirect: "manual", signal: AbortSignal.timeout(25_000), headers: { "User-Agent": "mix-shop-launch-check/1" } });
+    const response = await fetch(base + path, { redirect: "manual", signal: AbortSignal.timeout(25_000), headers: { "User-Agent": "melvora-launch-check/1" } });
     return { status: response.status, text: await response.text(), headers: response.headers };
   } catch (error) {
     return { error: error instanceof Error ? error.message : "request failed" };

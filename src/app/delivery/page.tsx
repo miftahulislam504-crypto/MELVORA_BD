@@ -6,7 +6,7 @@ import { shippingConfig } from "@/lib/shipping";
 
 export const metadata: Metadata = {
   title: "Delivery policy",
-  description: "Delivery areas, charges, time and payment for orders from MIx Shop BD.",
+  description: "Delivery areas, charges, time and payment for orders from MELVORA BD.",
   alternates: { canonical: "/delivery" },
 };
 

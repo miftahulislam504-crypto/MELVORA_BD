@@ -37,7 +37,7 @@ export interface MessengerDeps {
   nonce?: () => string;
 }
 
-export const SHOP_NAME = "MIx Shop BD";
+export const SHOP_NAME = "MELVORA BD";
 /** A saved order flow older than this is dropped; the person has moved on. */
 export const STATE_TTL_MS = 6 * 3_600_000;
 const WELCOME_REPEAT_MS = 6 * 3_600_000;

@@ -42,6 +42,6 @@ describe("hashtagsFor", () => {
     assert.deepEqual(hashtagsFor({ slug: null, name: "Shoes" }, c, "telegram"), []);
   });
   it("default config has a shop tag", () => {
-    assert.equal(hashtagsFor({ slug: null, name: null }, DEFAULT_SOCIAL_CONFIG, "telegram")[0], "MIxShopBD");
+    assert.equal(hashtagsFor({ slug: null, name: null }, DEFAULT_SOCIAL_CONFIG, "telegram")[0], "MelvoraBD");
   });
 });

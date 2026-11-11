@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { checkHeaders, checkHtml } from "./page-checks";
 
-const good = `<!DOCTYPE html><html lang="en"><head><meta name="viewport" content="width=device-width, initial-scale=1"/><title>Plain Tee | MIx Shop BD</title>
+const good = `<!DOCTYPE html><html lang="en"><head><meta name="viewport" content="width=device-width, initial-scale=1"/><title>Plain Tee | MELVORA BD</title>
 <meta name="description" content="A soft plain cotton tee in four colours, cash on delivery across Bangladesh."/>
 <meta name="robots" content="noindex, nofollow"/><link rel="canonical" href="https://shop.example/product/plain-tee"/>
 <script type="application/ld+json">{"@context":"https://schema.org","@type":"Product","name":"Tee &amp; more"}</script></head>
@@ -43,7 +43,7 @@ test("links, insecure resources and broken structured data are caught", () => {
 });
 
 test("long titles and descriptions are only warnings", () => {
-  const long = good.replace("Plain Tee | MIx Shop BD", "x".repeat(80)).replace(/content="A soft[^"]*"/, 'content="short"');
+  const long = good.replace("Plain Tee | MELVORA BD", "x".repeat(80)).replace(/content="A soft[^"]*"/, 'content="short"');
   const issues = run(long);
   assert.deepEqual(issues.map((i) => i.level), ["warn", "warn"]);
 });

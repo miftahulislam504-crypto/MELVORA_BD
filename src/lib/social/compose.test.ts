@@ -25,10 +25,10 @@ describe("isPlaceholderSite", () => {
 });
 
 describe("composePost", () => {
-  const base = { caption: "দারুণ একটি পোলো শার্ট। দাম মাত্র ৳549।", link: "https://shop.example/product/x", hashtags: ["MIxShopBD", "OnlineShopBD"] };
+  const base = { caption: "দারুণ একটি পোলো শার্ট। দাম মাত্র ৳549।", link: "https://shop.example/product/x", hashtags: ["MelvoraBD", "OnlineShopBD"] };
 
   it("puts the caption, the link and the tags in that order", () => {
-    assert.equal(composePost({ platform: "telegram", ...base }), "দারুণ একটি পোলো শার্ট। দাম মাত্র ৳549।\n\nঅর্ডার করুন: https://shop.example/product/x\n\n#MIxShopBD #OnlineShopBD");
+    assert.equal(composePost({ platform: "telegram", ...base }), "দারুণ একটি পোলো শার্ট। দাম মাত্র ৳549।\n\nঅর্ডার করুন: https://shop.example/product/x\n\n#MelvoraBD #OnlineShopBD");
   });
   it("leaves out the tag line when there are no tags", () => {
     const text = composePost({ platform: "facebook", ...base, hashtags: [] });
@@ -39,7 +39,7 @@ describe("composePost", () => {
   });
   it("drops tags first when the text is too long", () => {
     const caption = "ক".repeat(980);
-    const text = composePost({ platform: "telegram", caption, link: "https://s.example/p", hashtags: ["MIxShopBD", "OnlineShopBD", "CashOnDelivery"] });
+    const text = composePost({ platform: "telegram", caption, link: "https://s.example/p", hashtags: ["MelvoraBD", "OnlineShopBD", "CashOnDelivery"] });
     assert.ok(text.length <= TEXT_LIMIT.telegram);
     assert.ok(text.includes(caption), "the caption is kept whole while tags can still go");
     assert.ok(!text.includes("#CashOnDelivery"));

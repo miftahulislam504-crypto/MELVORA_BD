@@ -237,7 +237,7 @@ async function main(): Promise<void> {
       stats,
     });
 
-    const summary = `MIx Shop BD sync (${mode}) ${status}: seen ${prepared.length}, new ${created}, updated ${updated}, discontinued ${discontinued}, images mirrored ${mirrored}, pending ${pendingLeft}.${problems.length ? ` ${problems.join("; ")}` : ""}`;
+    const summary = `MELVORA BD sync (${mode}) ${status}: seen ${prepared.length}, new ${created}, updated ${updated}, discontinued ${discontinued}, images mirrored ${mirrored}, pending ${pendingLeft}.${problems.length ? ` ${problems.join("; ")}` : ""}`;
     console.log(summary);
     console.log(readable);
     console.log(JSON.stringify(stats, null, 2));
@@ -247,7 +247,7 @@ async function main(): Promise<void> {
     const message = error instanceof Error ? error.message : String(error);
     console.error(`Sync failed: ${message}`);
     if (db && runId !== null) await store.finishRun(db, runId, { status: "failed", error: message }).catch(() => undefined);
-    await notifyAdmin(`MIx Shop BD sync (${mode}) FAILED: ${message}. Existing catalog data was kept.`);
+    await notifyAdmin(`MELVORA BD sync (${mode}) FAILED: ${message}. Existing catalog data was kept.`);
     process.exitCode = 1;
   }
 }

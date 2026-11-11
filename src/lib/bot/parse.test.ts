@@ -75,7 +75,7 @@ test("the Page's own comments, edits, removals, likes and other feed items are s
   const r = parse(
     page({
       changes: [
-        { field: "feed", value: { item: "comment", verb: "add", comment_id: "P_3", post_id: "x", from: { id: PAGE, name: "MIx Shop BD" }, message: "our reply" } },
+        { field: "feed", value: { item: "comment", verb: "add", comment_id: "P_3", post_id: "x", from: { id: PAGE, name: "MELVORA BD" }, message: "our reply" } },
         { field: "feed", value: { item: "comment", verb: "edited", comment_id: "P_4", from: { id: "U1" }, message: "edit" } },
         { field: "feed", value: { item: "comment", verb: "remove", comment_id: "P_5", from: { id: "U1" } } },
         { field: "feed", value: { item: "like", verb: "add", from: { id: "U1" } } },

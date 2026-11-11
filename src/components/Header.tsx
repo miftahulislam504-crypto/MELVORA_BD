@@ -1,3 +1,4 @@
+import Image from "next/image";
 import Link from "next/link";
 import { getCategories } from "@/lib/catalog";
 import { siteConfig } from "@/lib/config";
@@ -16,8 +17,8 @@ export default async function Header() {
     <>
       <div className="sticky top-0 z-40 border-b border-line bg-white/95 backdrop-blur">
         <div className={`${pageWidth} flex flex-wrap items-center gap-x-6 gap-y-2 py-2.5 md:flex-nowrap md:py-3`}>
-          <Link href="/" className="font-display text-xl font-extrabold tracking-tight text-brand-700 sm:text-2xl">
-            {siteConfig.name}
+          <Link href="/" aria-label={`${siteConfig.name} home`} className="flex items-center">
+            <Image src={siteConfig.logo} alt={siteConfig.name} width={264} height={38} priority unoptimized className="h-6 w-auto sm:h-7" />
           </Link>
           <div className="ml-auto flex items-center gap-1 md:order-last">
             <Link href="/account" aria-label="My account" className="flex h-11 w-11 items-center justify-center rounded-control text-ink hover:bg-surface">

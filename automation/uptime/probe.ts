@@ -12,7 +12,7 @@ export interface ProbeOptions {
 
 async function once(url: string, timeoutMs: number, fetchFn: typeof fetch): Promise<{ status: number; body: string } | { error: string }> {
   try {
-    const response = await fetchFn(url, { signal: AbortSignal.timeout(timeoutMs), headers: { "User-Agent": "mix-shop-uptime/1" }, redirect: "follow" });
+    const response = await fetchFn(url, { signal: AbortSignal.timeout(timeoutMs), headers: { "User-Agent": "melvora-uptime/1" }, redirect: "follow" });
     return { status: response.status, body: (await response.text()).slice(0, 4000) };
   } catch (error) {
     return { error: error instanceof Error && error.name === "TimeoutError" ? `no answer within ${Math.round(timeoutMs / 1000)} s` : "could not connect" };

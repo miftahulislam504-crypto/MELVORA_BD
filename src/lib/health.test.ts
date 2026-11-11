@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { buildHealth, maySeeHealthDetail } from "./health";
 
 const time = new Date("2026-11-10T10:00:00Z");
-const detail = { app: "MIx Shop BD", phase: 8, integrations: { supabase: true, telegram: false }, lastSync: null };
+const detail = { app: "MELVORA BD", phase: 8, integrations: { supabase: true, telegram: false }, lastSync: null };
 
 test("the public answer is only ok, database and time", () => {
   const up = buildHealth({ databaseUp: true, time, detail: null });

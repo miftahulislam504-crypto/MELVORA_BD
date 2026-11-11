@@ -5,6 +5,7 @@ import "./globals.css";
 import Analytics from "@/components/Analytics";
 import Footer from "@/components/Footer";
 import Header from "@/components/Header";
+import PwaRegister from "@/components/PwaRegister";
 import SiteChrome from "@/components/SiteChrome";
 import { siteConfig } from "@/lib/config";
 
@@ -18,6 +19,7 @@ export const metadata: Metadata = {
   applicationName: siteConfig.name,
   robots: siteConfig.indexable ? undefined : { index: false, follow: false },
   openGraph: { siteName: siteConfig.name, type: "website", locale: "en_BD" },
+  appleWebApp: { capable: true, title: siteConfig.name, statusBarStyle: "default" },
 };
 
 export const viewport: Viewport = {
@@ -34,6 +36,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           Skip to content
         </a>
         <Analytics />
+        <PwaRegister />
         <SiteChrome header={<Header />} footer={<Footer />}>
           {children}
         </SiteChrome>

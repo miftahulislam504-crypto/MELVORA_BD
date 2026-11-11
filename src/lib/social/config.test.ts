@@ -8,7 +8,7 @@ describe("config/social.json", () => {
     const { config, warnings } = parseSocialConfig(raw);
     assert.deepEqual(warnings, []);
     assert.equal(config.platforms.instagram.size, "4:5");
-    assert.equal(config.hashtags.base[0], "MIxShopBD");
+    assert.equal(config.hashtags.base[0], "MelvoraBD");
   });
 });
 

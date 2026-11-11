@@ -5,7 +5,7 @@ import { RETENTION } from "@/lib/policies";
 
 export const metadata: Metadata = {
   title: "Privacy policy",
-  description: "What personal information MIx Shop BD collects, why, who sees it, and how long we keep it.",
+  description: "What personal information MELVORA BD collects, why, who sees it, and how long we keep it.",
   alternates: { canonical: "/privacy" },
 };
 

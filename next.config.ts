@@ -17,7 +17,11 @@ const nextConfig: NextConfig = {
   // so Next's runtime image optimizer (not free on Cloudflare) is not used.
   images: { unoptimized: true },
   async headers() {
-    return [{ source: "/:path*", headers }];
+    return [
+      { source: "/:path*", headers },
+      // The service worker file must always be re-checked, or a fixed worker would reach phones days late.
+      { source: "/sw.js", headers: [{ key: "Cache-Control", value: "no-cache" }, { key: "Service-Worker-Allowed", value: "/" }] },
+    ];
   },
 };
 

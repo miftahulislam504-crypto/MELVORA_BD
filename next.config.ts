@@ -1,14 +1,14 @@
 import type { NextConfig } from "next";
 import { initOpenNextCloudflareForDev } from "@opennextjs/cloudflare";
+import { securityHeaders } from "./src/lib/security-headers";
 
 initOpenNextCloudflareForDev();
 
-const securityHeaders = [
-  { key: "X-Content-Type-Options", value: "nosniff" },
-  { key: "X-Frame-Options", value: "SAMEORIGIN" },
-  { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
-  { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=()" },
-];
+const headers = securityHeaders({
+  supabaseUrl: process.env.NEXT_PUBLIC_SUPABASE_URL,
+  metaPixel: Boolean(process.env.NEXT_PUBLIC_META_PIXEL_ID),
+  cloudflareAnalytics: Boolean(process.env.NEXT_PUBLIC_CF_ANALYTICS_TOKEN),
+});
 
 const nextConfig: NextConfig = {
   reactStrictMode: true,
@@ -17,7 +17,7 @@ const nextConfig: NextConfig = {
   // so Next's runtime image optimizer (not free on Cloudflare) is not used.
   images: { unoptimized: true },
   async headers() {
-    return [{ source: "/:path*", headers: securityHeaders }];
+    return [{ source: "/:path*", headers }];
   },
 };
 

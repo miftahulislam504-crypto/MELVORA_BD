@@ -29,7 +29,7 @@ Verify before every delivery: `npm run verify` (typecheck, lint, build).
    - Build variables: `NEXT_PUBLIC_SITE_URL`, `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`
    - Runtime secrets: `SUPABASE_SERVICE_ROLE_KEY`, `SUPPLIER_*`, এবং বাকি `.env.example`-এর key গুলো
    - Dashboard-এর label বদলাতে পারে। Android/Termux এ `wrangler` চলে না, তাই dashboard এর Git integration ব্যবহার করুন
-   - Deploy শেষে `https://<your-subdomain>/api/health` খুলুন: `ok: true` এবং `supabase: true` দেখালে Phase 0 শেষ
+   - Deploy শেষে `https://<your-subdomain>/api/health` খুলুন: `ok: true` এবং `database: true` দেখালে Phase 0 শেষ (Phase 8 থেকে সবার জন্য শুধু এই দুটোই দেখায়; integration-এর বিস্তারিত দেখতে `HEALTH_TOKEN` লাগে, নিচে দেখুন)
 
 4. Telegram: @BotFather এ `/newbot`, তারপর একটা channel বানিয়ে bot কে admin করুন
 5. Meta: developers.facebook.com এ app খুলুন, Facebook Page ও Instagram Business account link করুন
@@ -225,3 +225,42 @@ Facebook/Instagram post-এর comment আর Facebook Messenger-এর মে�
 নিজের machine-এ: `npm run bot` (queue-র বাকি কাজ ও clean-up), `npm run bot -- --no-prune`।
 
 নতুন environment variable (`.env.example`-এ যোগ করুন): সবগুলো `src/lib/env.ts`-এ আগে থেকেই আছে (`META_APP_SECRET`, `META_WEBHOOK_VERIFY_TOKEN`, `META_PAGE_ACCESS_TOKEN`, `META_PAGE_ID`, `META_IG_USER_ID`)।
+
+## Phase 8: QA, security, policy, launch
+
+এই phase-এ সাইট খোলার আগের কাজ: policy page, security, rate limit, analytics, নজরদারি, backup, আর launch যাচাই। **সাইট এখনো Google থেকে লুকানো** (noindex); আপনি নিজে switch চালু না করা পর্যন্ত তা-ই থাকবে।
+
+**কী যোগ হয়েছে**
+- **৫টি policy page:** `/delivery`, `/returns`, `/refund`, `/privacy`, `/terms` (footer ও sitemap-এ লিংক, checkout-এ "Terms, Return policy ও Privacy policy মেনে নিচ্ছেন" লাইন)। তথ্য আসে `config/policies.json` (যোগাযোগ, delivery সময়, return ও refund দিন) আর `config/shipping.json` (delivery fee, তাই checkout-এর সাথে কখনো অমিল হবে না) থেকে। Privacy page শুধু সেটাই বলে যা কোড সত্যিই করে (কী সংগ্রহ হয়, কে পায়, AI provider-এর কাছে শুধু comment/message-এর লেখা যায়, কতদিন রাখা হয়)। Pixel বা Cloudflare analytics চালু না থাকলে সে অংশ পেজে আসে না।
+- **Rate limit** (`0009_hardening.sql` + `src/lib/rate-limit.ts`): `/api/orders` ঘণ্টায় ৩০টি, `/api/track` ১০ মিনিটে ৬০টি (প্রতি network address), আর **প্রতি order number-এ ঘণ্টায় ১৫টি চেষ্টা** (`/api/track` ও `/api/account/claim`, সব address মিলিয়ে), যা অন্যের ফোন নম্বর অনুমান করা অসম্ভব করে। address-এর limit ইচ্ছে করে উদার, কারণ মোবাইল নেটওয়ার্কে অনেকে একই IP ব্যবহার করে। IPv6 হলে পুরো /64 একজন ধরা হয়। address কখনো সরাসরি রাখা হয় না, শুধু গোপন চাবি দিয়ে বানানো hash। counter নষ্ট হলে অর্ডার আটকায় না। কেউ ভুলে আটকে গেলে Supabase SQL Editor-এ `delete from rate_limits;` চালান।
+- **Security header** (`src/lib/security-headers.ts`, `next.config.ts`): CSP, HSTS, nosniff, frame, referrer, permissions। CSP-তে script-এর জন্য `'unsafe-inline'` আছে (Next.js নিজে inline script লেখে); বাকি সুরক্ষা (plugin, `<base>`, বাইরের form, framing, বাইরের জায়গায় fetch) চালু। launch-এর পরে কোনো feature ব্লক হলে browser console-এ "violates the Content Security Policy" লেখা আসবে ও host-এর নাম থাকবে; ওই host `security-headers.ts`-এর সংশ্লিষ্ট তালিকায় যোগ করুন। request body এখন **byte** গুনে পড়া হয় (বাংলা অক্ষর ৩ byte), limit পেরোলেই থামে।
+- **`/api/health`:** সবার জন্য শুধু `ok`, `database`, `time` (database না পেলে HTTP 503, যাতে monitor ধরতে পারে)। বিস্তারিত (কোন integration চালু, শেষ sync) পেতে Cloudflare-এ `HEALTH_TOKEN` (১৬+ অক্ষর) দিন, তারপর `curl -H "Authorization: Bearer <token>" https://your-site/api/health`।
+- **Analytics (ঐচ্ছিক, না দিলে কিছুই লোড হয় না):** `NEXT_PUBLIC_META_PIXEL_ID` (শুধু সংখ্যা) ও/বা `NEXT_PUBLIC_CF_ANALYTICS_TOKEN` (Cloudflare Web Analytics, cookie ছাড়া)। দুটোই **Build variable** (বদলালে redeploy)। Pixel-এ যায়: PageView, ViewContent, AddToCart, InitiateCheckout, Purchase (reload করলে দ্বিতীয়বার গোনা হয় না), শুধু product id, সংখ্যা ও টাকা, কখনো নাম/ফোন/ঠিকানা নয়। /admin-এ কিছুই লোড হয় না।
+- **নজরদারি:** `Uptime check` workflow প্রতি ১৫ মিনিটে `/api/health` ও home page দেখে; বন্ধ হলে Telegram-এ একবার জানায়, চালু থাকলে ৬ ঘণ্টা পরপর মনে করায়, ফিরলে জানায়। এটা বিকল্প; প্রধান হিসেবে বিনামূল্যের UptimeRobot-এ `https://your-site/api/health` (৫ মিনিট) বসান।
+- **Backup:** `Database backup` workflow প্রতি শুক্রবার রাত ২১:৪০ UTC (শনিবার ভোর ০৩:৪০ বাংলাদেশ) পুরো `public` schema dump করে, পড়া যায় কিনা ও মূল table আছে কিনা যাচাই করে, AES-256 দিয়ে encrypt করে ৩০ দিন GitHub-এ রাখে। ব্যর্থ হলে Telegram-এ জানায়।
+- **Clean-up:** alerts job (প্রতি ৩ ঘণ্টা) এখন পুরনো data মোছে: `ai_runs` ৩০ দিন, `sync_runs` ও শেষ হওয়া `social_posts` ৯০ দিন (ছবিসহ, Storage থেকেও), মেয়াদ-শেষ rate limit সারি। queue-তে থাকা post কখনো মোছা হয় না।
+- **`npm run launch:check`:** আপনার settings দেখে আর live সাইট খুলে ১৭টি page/endpoint যাচাই করে: প্রতি page-এ ঠিক একটি h1, title, description, canonical, ছবিতে alt ও মাপ, নিরাপদ লিংক, structured data, security header, robots.txt ও sitemap indexing switch-এর সাথে মেলে কিনা, health সবার জন্য খোলা তথ্য দেয় কিনা, আর admin API সাইন-ইন ছাড়া ৪০১ দেয় কিনা। কিছু ব্যর্থ হলে exit code ১।
+
+**আপনার ধাপ (সাজানো ক্রমে)**
+1. Supabase SQL Editor-এ `supabase/migrations/0009_hardening.sql` run করুন (0008-এর পরে)।
+2. `config/policies.json` খুলুন: `contact` (অন্তত একটি: ফোন, WhatsApp, email, Facebook Page), delivery সময়, return দিন, refund দিন নিজের মতো ঠিক করুন। পাঁচটা page পড়ে যা আপনার কাজের সাথে মেলে না বদলান, একজন আইনজীবীকে দেখান, তারপর `"confirmedByOwner": true` করুন। **page-এর ভাষা আমার প্রস্তাব, আপনার নিশ্চিত করা নয়; বাংলাদেশের ভোক্তা-অধিকার ও ডিজিটাল কমার্স নিয়ম আপনার ব্যবসার জন্য কী চায় তা আমি যাচাই করিনি।**
+3. GitHub secrets: `SUPABASE_DB_URL` (Supabase > Connect > **Session pooler** connection string, পাসওয়ার্ডসহ; GitHub-এর server IPv4 তাই direct connection চলবে না), `BACKUP_PASSPHRASE` (১৬+ অক্ষর, **কোথাও আলাদা করে লিখে রাখুন: হারালে backup খোলা যাবে না**)। আপনার Supabase-এর Postgres সংস্করণ ১৭-এর কম হলে চলবে; বেশি হলে repository variable `PG_MAJOR` দিন। Uptime workflow আগের secret-গুলোই (`NEXT_PUBLIC_SITE_URL`, `NEXT_PUBLIC_SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, Telegram দুটি) ব্যবহার করে।
+4. Cloudflare: Runtime secret `HEALTH_TOKEN`, আর ঐচ্ছিক `RATE_LIMIT_SECRET` (না দিলে service key দিয়ে চলে)। Build variable: `NEXT_PUBLIC_META_PIXEL_ID`, `NEXT_PUBLIC_CF_ANALYTICS_TOKEN` (চাইলে)। Redeploy।
+5. GitHub > Actions থেকে **Database backup** ও **Uptime check** একবার হাতে চালান (Run workflow)। backup-এর artifact নামিয়ে নিন, নিচের পদ্ধতিতে একবার খুলে দেখুন।
+6. Uptime alert আসে কিনা পরীক্ষা: GitHub secret `NEXT_PUBLIC_SITE_URL`-এ সাময়িকভাবে একটি ভুল ঠিকানা দিয়ে **Uptime check** চালান; Telegram-এ "not working" বার্তা আসা উচিত। তারপর ঠিক ঠিকানা ফিরিয়ে আবার চালান; "is back up" বার্তা আসবে।
+7. **Soft launch (ছোট ক্যাটালগ, সাইট তখনো লুকানো):** নিজের ফোন থেকে একটি আসল অর্ডার দিন (নিজের নম্বর, ছোট দামের পণ্য)। মিলিয়ে দেখুন: confirmation page ও order number; Telegram-এ নতুন অর্ডার; `/admin/orders`-এ অর্ডার ও supplier queue; `/track`-এ order number + ফোন দিয়ে খোঁজা (ভুল নম্বরে একই সাধারণ বার্তা); status বদলালে `/track`-এ timeline; Supplier-এ হাতে অর্ডার দিয়ে ঠিক টাকা তোলার ঘর; শেষে অর্ডারটি Cancelled করুন। Messenger bot চালু করার আগে এটা করুন।
+8. **Lighthouse (আসলটা আমি চালাতে পারিনি):** Chrome-এ আপনার সাইট খুলে DevTools > Lighthouse > Mobile, অথবা pagespeed.web.dev। home, একটি category, একটি product, checkout, চারটিই। লক্ষ্য Performance/Accessibility/Best Practices/SEO ৯০+। SEO-তে "noindex" আসবে (সাইট লুকানো) যতক্ষণ switch চালু না করেন; এটা ঠিক আছে। কম পেলে স্কোরের নিচের কারণ আমাকে পাঠান।
+9. `npm run launch:check -- https://your-site --launch` চালান (Termux-এ না চললে GitHub Codespaces বা অন্য কম্পিউটার)। ব্যর্থ ০ না হওয়া পর্যন্ত খুলবেন না।
+10. **খোলার দিন:** Cloudflare Build variable `NEXT_PUBLIC_SITE_INDEXABLE` = `true`, redeploy। তারপর `npm run launch:check -- https://your-site --launch --expect-indexable`। Google Search Console-এ সাইট যোগ করে `https://your-site/sitemap.xml` জমা দিন।
+
+**Backup থেকে ফেরত আনা**
+1. GitHub > Actions > Database backup > সর্বশেষ run > Artifacts থেকে `.gpg` ফাইল নামান।
+2. `gpg --decrypt mix-shop-YYYY-MM-DD.dump.gpg > backup.dump` (BACKUP_PASSPHRASE চাইবে)।
+3. নতুন Supabase project-এ SQL Editor-এ `create extension if not exists pg_trgm;` চালান, তারপর `0001`–`0009` migration-গুলো **না চালিয়ে** সরাসরি: `pg_restore --no-owner --no-privileges --dbname "<Session pooler URL>" backup.dump`। শুধু "schema public already exists" সতর্কবার্তা আসা স্বাভাবিক।
+4. Storage bucket দুটি (`product-images`, `social-creatives`) backup-এ নেই, কারণ সেগুলো `public` schema-র বাইরে। SQL Editor-এ `0002_sync.sql` ও `0007_social.sql`-এর `insert into storage.buckets ...` অংশ দুটি আবার চালান (দুটিই `on conflict do nothing`, তাই নিরাপদ)।
+5. `admin_users`-এ নিজের user id আবার বসান (Supabase Auth-এর ব্যবহারকারী backup-এ নেই; গ্রাহকরা নতুন করে account খুলবেন, অর্ডার ও track আগের মতোই কাজ করবে)। পণ্যের ছবি Storage-এ আছে; হারালে sync আবার ছবি বানাবে।
+
+**কী করা হয়নি (জেনে রাখুন)**
+- সাইটের page cache নেই: প্রতি অনুরোধে render হয়, তাই দাম ও stock সঙ্গে সঙ্গে বদলায়। এখনকার Worker (gzip ১.৩ MiB, সীমা ৩ MiB) ভার সামলাবে; ধীর লাগলে আলাদা করে ঠিক করা হবে।
+- Admin MFA, ফোন যাচাই বা fake-COD blocklist বানানো হয়নি। আগের মতোই ঘণ্টায় ৫ অর্ডার/ফোন সীমা আছে।
+- নতুন Phase 3-এর অসমাপ্ত জিনিস (coupon, bKash/Nagad হাতে-যাচাই, wishlist, return request, cart drawer) এখনো বানানো হয়নি; বলুন কোনটা কবে চান।

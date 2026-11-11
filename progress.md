@@ -1,6 +1,6 @@
 # MIx Shop BD - Progress
 
-Last update: Phase 7 code complete (comment and Messenger bot: Meta webhook with signature check and a durable event queue, comment sorting and replies, Messenger price/stock answers and a full order flow, hand-over to a person, limits and varied wording, /admin/inbox, a scheduled safety-net job). Before that: Phase 6 code complete (social content engine: product choice, caption through the Phase 5 router, picture drawn from code, posting to Telegram, Facebook Page and Instagram, retries, Telegram alerts, /admin/social). Before that: Phase 5 (AI fallback router: Gemini, Groq, OpenRouter, Cloudflare Workers AI, template; circuit breaker; output checks; /admin/ai). Before that: Phase 4 (admin panel, supplier order queue, profit dashboard, out-of-stock auto-hide, late-order alerts). Phase 1 ও Phase 2 এখনো real Supabase ও real supplier API দিয়ে চালানো হয়নি। Phase 3 ও 4-এর database অংশ (migration 0001-0005) আসল PostgreSQL 16-এ চালানো, আর API ও পেজ আসল Postgres + PostgREST-এর সামনে build করা অ্যাপে চালানো (Phase 3: ৭২ ধাপ, Phase 4: ১১১ ধাপ)। আসল Supabase (বিশেষ করে Auth ও email), আসল ফোনের browser, আসল Telegram ও GitHub Actions-এ schedule এখনো চালানো হয়নি।
+Last update: Phase 8 code complete (QA, security, policies, launch: five policy pages, database rate limits, security headers and CSP, minimal public health, optional Meta Pixel and Cloudflare analytics, uptime and weekly encrypted backup workflows, data clean-up, an env switch for indexing, and `npm run launch:check`). Before that: Phase 7 code complete (comment and Messenger bot: Meta webhook with signature check and a durable event queue, comment sorting and replies, Messenger price/stock answers and a full order flow, hand-over to a person, limits and varied wording, /admin/inbox, a scheduled safety-net job). Before that: Phase 6 code complete (social content engine: product choice, caption through the Phase 5 router, picture drawn from code, posting to Telegram, Facebook Page and Instagram, retries, Telegram alerts, /admin/social). Before that: Phase 5 (AI fallback router: Gemini, Groq, OpenRouter, Cloudflare Workers AI, template; circuit breaker; output checks; /admin/ai). Before that: Phase 4 (admin panel, supplier order queue, profit dashboard, out-of-stock auto-hide, late-order alerts). Phase 1 ও Phase 2 এখনো real Supabase ও real supplier API দিয়ে চালানো হয়নি। Phase 3 ও 4-এর database অংশ (migration 0001-0005) আসল PostgreSQL 16-এ চালানো, আর API ও পেজ আসল Postgres + PostgREST-এর সামনে build করা অ্যাপে চালানো (Phase 3: ৭২ ধাপ, Phase 4: ১১১ ধাপ)। আসল Supabase (বিশেষ করে Auth ও email), আসল ফোনের browser, আসল Telegram ও GitHub Actions-এ schedule এখনো চালানো হয়নি।
 
 ## Phase overview
 
@@ -14,9 +14,9 @@ Last update: Phase 7 code complete (comment and Messenger bot: Meta webhook with
 | 5 | AI fallback router | Code complete, setup pending |
 | 6 | Social content engine (Telegram, Facebook, Instagram) | Code complete, setup pending |
 | 7 | Comment and Messenger bot | Code complete, setup pending |
-| 8 | QA, security, policies, launch | Not started |
+| 8 | QA, security, policies, launch | Code complete, setup pending |
 
-Overall: 8 of 9 phases code-complete (Phase 0, 1, 2, 3, 4, 5, 6, 7).
+Overall: 9 of 9 phases code-complete (Phase 0 to 8). Nothing is live: setup steps, a soft launch and the switch that lets Google in are yours (see Phase 8, Your steps).
 
 ## Phase 0 (setup pending)
 
@@ -203,6 +203,37 @@ Your steps (pending):
 - [ ] Test with your own and a friend's account, with /admin/inbox still Off first (messages should appear there), then turn it On
 - [ ] Add a line about customer messages, comments and AI providers to your Privacy Policy (Phase 8)
 
+## Phase 8: QA, security, policies, launch
+
+Code (done):
+- [x] Migration 0009_hardening.sql: table `rate_limits` and function `rate_limit_hit` (fixed window, one atomic upsert), `maintenance_prune` (ai_runs 30 days; sync_runs and finished social_posts 90 days; expired rate limit rows; queued posts never), the `uptime` row in app_settings, execute rights for the new functions only for service_role, and the three trigger functions (`set_updated_at`, `log_order_status`, `track_out_of_stock`) no longer callable through the public API (they were). Run on PostgreSQL 16 twice with no error; 47 new SQL checks pass; the Phase 4 and 5 SQL suites still pass on top of it.
+- [x] Rate limits (src/lib/rate-limit.ts, rate-limit-server.ts): /api/orders 30 per hour per address; /api/track 60 per 10 minutes per address and 15 per hour per order number; /api/account/claim 30 per hour per address and 15 per hour per order number; /api/cart/validate 240 per minute per address. The address is Cloudflare's cf-connecting-ip (a made-up x-forwarded-for is ignored; without the header the address limit is skipped); IPv6 counts by /64; the key stored is a keyed hash, never the address or the order number. If the counter fails the request goes through. 429 with Retry-After in the error shape the screens already show
+- [x] Request bodies are read in pieces and counted in bytes (Bengali is 3 bytes a letter), so a body without or with a false Content-Length cannot fill memory; invalid UTF-8 is refused
+- [x] Security headers (src/lib/security-headers.ts, wired in next.config.ts): CSP (default-src self, object-src none, base-uri self, form-action self, frame-ancestors self, connect-src self + your Supabase + analytics hosts only when switched on, img-src any https, script-src with 'unsafe-inline' because Next writes inline scripts, no unsafe-eval), HSTS (no includeSubDomains, no preload), nosniff, X-Frame-Options, Referrer-Policy, Permissions-Policy, COOP
+- [x] Indexing switch: NEXT_PUBLIC_SITE_INDEXABLE=true (Build variable) turns on indexing, robots.txt and the sitemap; anything else keeps the site hidden (was hard-coded false). The sitemap now lists the five policy pages. Home page got a canonical link
+- [x] Policy pages: /delivery, /returns, /refund, /privacy, /terms from config/policies.json (contact, delivery times, return window, change-of-mind, refund days, "confirmed by owner") and config/shipping.json (fees). Footer column "Help & policies" with the contact lines that are filled in, checkout line "By placing your order you agree to ...". The Privacy Policy states retention from one constant (RETENTION in src/lib/policies.ts) and a test compares it with the SQL and the bot job; Pixel and Cloudflare sentences appear only when those are switched on
+- [x] /api/health: public answer is ok, database, time (503 when the database cannot be reached); integrations and last sync only with `Authorization: Bearer <HEALTH_TOKEN>` (16+ characters, constant-time compare)
+- [x] Analytics (src/lib/analytics.ts, components/Analytics.tsx): Meta Pixel and Cloudflare Web Analytics, each only if its NEXT_PUBLIC_ variable is set and valid (digits only / 32 hex, because the value is written into a script); never on /admin; PageView on in-site navigation; ViewContent, AddToCart (also for Buy Now), InitiateCheckout (once per visit), Purchase (once per order per tab); payloads hold ids, counts and money only
+- [x] Uptime (automation/uptime, workflow "Uptime check", every 15 minutes): /api/health must say ok and database, home must answer 200, failures retried 3 times 10 s apart; one Telegram alert when it goes down, a reminder every 6 hours, one message when it is back; the run fails (red) while down. State in app_settings "uptime"; if the database itself is down, at most one alert every 3 hours
+- [x] Backup (workflow "Database backup", Fridays 21:40 UTC, plus run by hand): pg_dump of schema public (custom format), checked with pg_restore --list for the main tables, AES-256 gpg with BACKUP_PASSPHRASE, kept 30 days as an artifact, Telegram message if it fails. The commands (dump, list, encrypt, decrypt, restore into an empty database) were run by hand on PostgreSQL 16 and the data came back. README has the restore steps (including the pg_trgm extension and the two Storage buckets, which a public-schema dump does not hold)
+- [x] Clean-up (automation/alerts/maintenance.ts, part of the 3-hourly alerts job): pictures of old finished social posts are removed from Storage, then maintenance_prune runs; problems are logged and never stop the alerts
+- [x] `npm run launch:check -- [address] [--launch] [--local] [--expect-indexable]`: settings check (policy confirmed, contact set, https site address, analytics, Telegram, HEALTH_TOKEN) plus 17 pages and endpoints: html checks (lang, viewport, title, description, one h1, canonical, noindex matching the switch, img alt and size, rel=noopener, no http resources, JSON-LD parses), headers, robots.txt and sitemap against the switch, /api/health not leaking, /api/admin/* answering 401. Findings it made: home had no canonical link, and /cart, /checkout, /account showed no h1 until the browser had loaded (both fixed)
+- [x] Colour contrast of every text/background pair the design uses is tested against WCAG AA 4.5:1 (all 13 pass)
+- [x] Fixes found on the way: a lint warning in comments.test.ts; the Phase 3 and 4 end-to-end scripts expected the old health answer (updated) and Phase 3's needed fixtures that were not in the repo (tests-extra/e2e/seed.sql added)
+- [x] Tests: 470 unit tests pass (76 new: rate limit and IPv6, stream-capped body, security headers, health, policies config and retention, analytics, uptime, maintenance, page checks, readiness, contrast), 41 browser tests (12 new), SQL 47 new checks, end-to-end Phase 3 72 of 72, Phase 4 111 of 111, Phase 8 82 of 82 plus launch:check with 0 failures (also in a launch setup: indexing on, pixel and Cloudflare analytics on, policies confirmed, strict mode: 0 failures, 0 warnings). Build passes; the Cloudflare build (npm run cf:build) passes and the Worker is 1.34 MiB gzip (limit 3 MiB)
+
+Your steps (pending), in this order:
+- [ ] Run 0009_hardening.sql in Supabase SQL Editor (after 0008)
+- [ ] Fill config/policies.json (contact: at least one; delivery times, return days, refund days, change of mind), read the five pages, have them checked by a lawyer, then set confirmedByOwner to true. The wording is my proposal, not yours, and I did not check what Bangladeshi consumer or digital commerce rules require for your business
+- [ ] GitHub secrets SUPABASE_DB_URL (Session pooler connection string) and BACKUP_PASSPHRASE (16+ characters, keep a copy elsewhere); repository variable PG_MAJOR only if your Supabase Postgres is newer than 17
+- [ ] Cloudflare: runtime secret HEALTH_TOKEN (and optionally RATE_LIMIT_SECRET); build variables NEXT_PUBLIC_META_PIXEL_ID and NEXT_PUBLIC_CF_ANALYTICS_TOKEN if you want them; redeploy
+- [ ] Run "Database backup" and "Uptime check" by hand once from GitHub Actions; open one backup with the README steps. Add UptimeRobot on /api/health as the main monitor
+- [ ] Soft launch while the site is still hidden: one real order from your own phone through the whole path (README, Phase 8, step 7), then cancel it
+- [ ] Real Lighthouse runs (README step 8) on a phone-sized view of home, category, product and checkout; send me any score under 90 with the reasons
+- [ ] `npm run launch:check -- https://your-site --launch` until it shows 0 failed
+- [ ] On the day: set NEXT_PUBLIC_SITE_INDEXABLE=true, redeploy, run launch:check with --expect-indexable, add the site to Google Search Console and submit /sitemap.xml
+- [ ] Meta App Review for the Phase 7 bot (pages_messaging etc.) is still the long pole; start it before launch
+
 ## Not verified yet (be aware)
 
 - The database write path has not been run against a real Supabase project. It is type-checked, but the first real run may reveal small fixes.
@@ -242,13 +273,22 @@ Your steps (pending):
 - Phase 6: the migration check of Phase 5's 0006 is now real: 0006 was run on PostgreSQL 16 in this phase (the note above, that only its syntax was checked, no longer applies)
 
 - Phase 7: nothing was sent to or received from real Meta (the sandbox cannot reach it). Webhook body shapes, the Send API, comment reply endpoints and error codes follow Meta's documentation and were tested against stand-ins, so the first real run may need a small fix. Specifically unconfirmed: that `message_echoes` carries back the `metadata` mark we put on bot messages (this is how a person's reply in the Page inbox is told apart from the bot's; if it does not, every echo looks like a person and the bot would pause after its own first reply, and you would see "You replied from the Page inbox" on conversations you never touched: tell me), the exact error codes for the closed 24 hour window and unavailable users, and that the comment `post_id` Meta sends equals the id Phase 6 stored for Facebook posts (the link from a comment to its product depends on it; Instagram uses the media id)
-- Phase 7: migration 0008 was NOT run on a real PostgreSQL (the sandbox has no database this time and no SQL parser); I re-read it by eye and fixed one construct (RETURN QUERY with an UPDATE must go through a WITH). The Supabase store (src/lib/bot/store.ts) was type-checked against a loose client and never run against PostgREST, so a wrong column or filter would show on the first real run. The end-to-end harness of Phase 6 (tests-extra) was not extended for the bot
+- Phase 7 (update in Phase 8): migration 0008 HAS now been run on PostgreSQL 16 (alone, twice, and under 0009; all 22 tables have row level security). What follows about the bot store still holds: it was never run against PostgREST. Original note: migration 0008 was NOT run on a real PostgreSQL (the sandbox has no database this time and no SQL parser); I re-read it by eye and fixed one construct (RETURN QUERY with an UPDATE must go through a WITH). The Supabase store (src/lib/bot/store.ts) was type-checked against a loose client and never run against PostgREST, so a wrong column or filter would show on the first real run. The end-to-end harness of Phase 6 (tests-extra) was not extended for the bot
 - Phase 7: `waitUntil` from @opennextjs/cloudflare was not run on a real Worker. A Worker has a limited number of outgoing calls per request, and each event costs several (database, AI, Meta), so the webhook handles only 2 new events per delivery and the rest wait for the GitHub job (up to about half an hour). If you see many events stuck, tell me and we will move the work to a Cloudflare Queue or Cron Trigger
 - Phase 7: the bot's Messenger wording and Bengali district reading were never tried by a real customer. Keyword rules decide most messages; the AI is asked only when they find nothing. Real customers will write things I did not think of: read the first conversations in /admin/inbox and send me what went wrong
 - Phase 7: AI quality for comment sorting and replies is unjudged (no key reached a provider), and Messenger prices and stock are written by code, not the AI, on purpose
 - Phase 7: /admin/inbox was not seen on a real phone. Customers are shown only as "Customer …1234" (the end of the Messenger id); the bot never asks Meta for a name
 - Phase 7: Instagram direct messages are not handled (only Instagram comments), stories replies are not handled, and hiding spam comments is not done
 - Phase 7: GitHub's schedule is not exact (see Phase 6); the job only matters for leftovers
+
+- Phase 8: no real Lighthouse run (the sandbox has no browser). Instead: HTML and header checks, a contrast test of the design colours, image size and alt checks, and the Worker size. Real scores, and what a phone shows, are unknown until you run it
+- Phase 8: the Content-Security-Policy is checked as a header, not in a real browser. A wrongly missing host would silently block one feature (for example sign-in if your Supabase address is a custom domain that was not set at build time, or a Meta Pixel call). Watch the browser console on the first real session of sign-up, checkout and a product view with the pixel on
+- Phase 8: the Meta Pixel and Cloudflare beacon were checked only in a simulated browser and in the CSP; whether Events Manager receives the events, and whether Meta needs domain verification before ads, is unconfirmed
+- Phase 8: the Uptime check and Database backup workflows never ran on GitHub. The backup commands were run by hand with PostgreSQL 16's tools; the real pg_dump on GitHub must be at least your Supabase Postgres version (PG_MAJOR, default 17), and it must use the Session pooler address. The Telegram messages of both were tested against a stand-in only (uptime) or not at all (backup failure notice, plain curl)
+- Phase 8: rate limits ran against a real database function through PostgREST, but not on a real Cloudflare Worker: that cf-connecting-ip is present and the only address you can trust there is Cloudflare's documented behaviour, not something I saw
+- Phase 8: a limit by network address can block a whole shared mobile network if many customers on it order at once (30 an hour). The numbers are in src/lib/rate-limit.ts; a blocked customer can be freed by deleting rows from rate_limits
+- Phase 8: the policy pages are a draft of the owner's terms, not legal advice (see Your steps)
+- Phase 8: the clean-up of Storage pictures was tested for its path logic only; the real remove call against Supabase Storage never ran
 
 ## Decisions
 
@@ -261,13 +301,20 @@ Your steps (pending):
 - Phase 7: the webhook stores first and answers 200 after, so a database outage gives Meta a 500 and Meta resends; a reply that may already have gone out is never sent twice (send_state, "uncertain")
 - Phase 7: orders through Messenger use the website's own order code and rules (5 per hour per phone, price check, stock check) and notify Telegram like any order; cash on delivery only
 - Phase 7: the bot never asks Meta for a customer's name, so no profile data is stored beyond the Messenger id; data is deleted after 60 days
+- Phase 8: rate limits live in the database (a Worker keeps no memory between requests); the per-address numbers are generous because mobile networks share addresses; the strict limit is per order number
+- Phase 8: the CSP keeps 'unsafe-inline' for scripts on purpose (a nonce setup needs middleware that could not be tested on Cloudflare here); everything else in it is enforced
+- Phase 8: the public health answer is minimal; details need HEALTH_TOKEN
+- Phase 8: analytics are optional and off by default; the Privacy Policy changes with them; no events carry personal data
+- Phase 8: policy facts are in config/policies.json and a test refuses to ship them silently confirmed (confirmedByOwner starts false, and launch:check fails on an indexable site with unconfirmed policies)
+- Phase 8: backups are weekly, encrypted, kept 30 days in GitHub (Supabase free has no downloadable backups); only the public schema (users of Supabase Auth are not in it)
+- Phase 8: still no page cache: pages render per request so prices and stock are always current; Worker is far below its limit
 - Admin controls is_visible; the sync only controls is_discontinued and in_stock
 - Delivery rule: typecheck + lint + test + build, then one full zip per phase
 - Storefront language: English (same as the placeholder). Bengali UI text is not part of Phase 2
-- Pages render on every request (no page cache yet), so new products and price changes show at once. Caching is a Phase 8 task
+- Pages render on every request (no page cache), so new products and price changes show at once. Phase 8 looked at caching and left it out (see the Phase 8 decision)
 - Product and category pages have no loading file on purpose, so an unknown address returns a real 404 (not a soft 404). Only /shop and /search show a skeleton
 - Out-of-stock products stay listed, after the in-stock ones, with an "Out of stock" badge (until the Phase 4 rule hides them: after 3 days by default, changeable in Settings. The plan said "auto-hide when out of stock"; set the days to 0 for that)
-- Search results are noindex; sitemap is empty and robots.txt blocks everything until the indexable switch is turned on
+- Search results are noindex; sitemap is empty and robots.txt blocks everything until NEXT_PUBLIC_SITE_INDEXABLE=true is set as a Build variable
 - Payment in Phase 3: cash on delivery only. The database already has bKash, Nagad and card for later
 - Delivery fee (confirmed by the owner): 60 inside Dhaka (district Dhaka only), 120 outside, from config/shipping.json; no free-delivery rule yet. A change needs a redeploy
 - Order numbers: MSB-1001 and up. Customers can order as guests; accounts are optional (email + password through Supabase Auth)
@@ -307,25 +354,25 @@ Your steps (pending):
 - Worker size limit (3 MiB gzip on free plan) watched every phase
 - Supabase free projects pause after inactivity; the scheduled sync keeps it active
 - Meta app stays in Development mode until App Review. In Development mode the Phase 7 bot only hears people who have a role on the app, so real customers need App Review for pages_messaging (and likely Business Verification) before launch. It takes time: start early
-- Site is noindex until Phase 8
-- Footer has no policy links yet (returns, privacy, terms). Those pages are Phase 8, and the store should not claim policies it does not have
+- The site stays noindex until you set NEXT_PUBLIC_SITE_INDEXABLE=true; do that only after the launch steps in Phase 8
+- The policy pages exist but are my proposal until you confirm them (config/policies.json); the contact details are empty until you fill them
 - Bengali search uses plain text matching; spelling variants will not match. A better search can come later if needed
 - Without Telegram set up you learn about new orders only by opening /admin (the dashboard and inbox show them). Set TELEGRAM_BOT_TOKEN and TELEGRAM_ADMIN_CHAT_ID so you are told
 - Customers get no message after ordering. If they lose the order number they cannot track it (an account or a later email/SMS step fixes this)
-- Fake or prank cash-on-delivery orders are a known problem. The 5-per-hour limit per phone helps a little. Phase 8: Cloudflare rate limiting on /api/orders and /api/track, and maybe phone verification
+- Fake or prank cash-on-delivery orders are a known problem. The 5-per-hour limit per phone and the Phase 8 rate limits help a little. Still not built: phone verification and a list of blocked numbers
 - Supabase's built-in email sender is limited to a few emails an hour; password reset and sign-up emails need your own SMTP before launch
 - Planned for Phase 3 in Mix_Shop_bd.md but not built: coupons, bKash/Nagad manual payment with TrxID check, wishlist, return requests, and a cart drawer (there is a cart page). The database has tables for coupons and payment methods already. Tell me which of these you want and when
-- Admin sign-in is email + password only. Use a strong password. Two-step sign-in (Supabase MFA) is a Phase 8 hardening item
+- Admin sign-in is email + password only. Use a strong password. Two-step sign-in (Supabase MFA) was not built in Phase 8; turn it on in the Supabase dashboard for your admin account if your plan offers it
 - GitHub switches off scheduled workflows after about 60 days with no activity in the repository. If alerts stop, open Actions and enable them again
 - The alert job reads the late-order limits from Settings; if you set a limit very low (1 hour) you will get many alerts at once
 - AI free tiers change often and can be cut without notice (Gemini cut its free quota in Dec 2025 and removed Pro from free in Apr 2026). The "AI providers check" workflow and /admin/ai show it quickly; a dead model shows as FAILED (config) in the check and as Paused in the admin
-- ai_runs has no clean-up yet: one row per provider call. Small for now (a few hundred rows a day at most); a Phase 8 maintenance item
+- ai_runs, sync_runs, finished social_posts (with their pictures) and expired rate limit rows are now cleaned up every 3 hours (30 and 90 days)
 - OpenRouter free models: 20 requests a minute and 50 a day (1000 after buying $10 of credit), and a negative balance blocks even free models
 - Cloudflare Workers AI free: 10,000 neurons a day for all models together; the fallback may run out on a busy day
-- social_posts and the social-creatives bucket have no clean-up yet: about 70-100 KB per picture, 2-3 pictures a day shared by all platforms, so about 7 MB a month of the 1 GB free storage that the product pictures also use. A Phase 8 maintenance item
+- Pictures of finished social posts older than 90 days are removed with their rows (Phase 8); product pictures are never touched
 - A Meta Page token can expire or be revoked (password change, role change, app change). Posting then stops and you get one Telegram alert; renew the token and update the GitHub secret
 - Supplier photos may carry a watermark or another shop's logo; posting them under your name could be a problem. Check in the dry run, use image.cropEdgesPercent if it sits at an edge, and consider asking the supplier whether the photos may be used
 - Posting the same pictures and descriptions as every other reseller of the same supplier gives no advantage and Facebook may reduce its reach; the AI caption rewrite helps only a little
-- bot_events, bot_comments, messages and conversations hold customer text. The job deletes data older than 60 days (bot_prune), but the Privacy Policy (Phase 8) must say what is kept, why, and that comment and some Messenger text goes to the AI providers
+- bot_events, bot_comments, messages and conversations hold customer text. The job deletes data older than 60 days (bot_prune), and the Privacy Policy (Phase 8) now says what is kept, why, and that comment and some Messenger text goes to the AI providers; if you change the AI providers in config/ai-providers.json, update the list in src/app/privacy/page.tsx
 - Instagram direct messages, story replies and hiding spam comments are not built. Ask if you want them
 - A person's reply typed in the Page inbox pauses the bot for that customer only if Meta sends the echo with our mark intact (see Not verified). Until you have seen it work, press Take over in /admin/inbox when you step into a conversation

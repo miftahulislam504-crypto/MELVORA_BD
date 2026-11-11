@@ -11,7 +11,7 @@
     "cf:build": "opennextjs-cloudflare build",
     "cf:preview": "opennextjs-cloudflare build && opennextjs-cloudflare preview",
     "test": "tsx --test \"automation/**/*.test.ts\" \"src/**/*.test.ts\"",
-    "test:browser": "tsx --tsconfig tests-extra/browser/tsconfig.json --test tests-extra/browser/dom.test.tsx tests-extra/browser/admin.dom.test.tsx",
+    "test:browser": "tsx --tsconfig tests-extra/browser/tsconfig.json --test tests-extra/browser/dom.test.tsx tests-extra/browser/admin.dom.test.tsx tests-extra/browser/analytics.dom.test.tsx",
     "sync": "tsx automation/sync/run.ts",
     "sync:full": "tsx automation/sync/run.ts --mode=full",
     "sync:quick": "tsx automation/sync/run.ts --mode=quick",
@@ -20,7 +20,9 @@
     "ai:check": "tsx automation/ai/check.ts",
     "social": "tsx automation/social/run.ts",
     "social:dry": "tsx automation/social/run.ts --dry-run",
-    "bot": "tsx automation/bot/run.ts"
+    "bot": "tsx automation/bot/run.ts",
+    "uptime": "tsx automation/uptime/check.ts",
+    "launch:check": "tsx automation/launch/check.ts"
   },
   "dependencies": {
     "@fontsource-variable/inter": "^5.3.0",

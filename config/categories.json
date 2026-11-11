@@ -1,3 +1,9 @@
 {
-  "_help": "Map the supplier's category id to a display name, for example \"1\": \"Men's Fashion\". Categories without a name stay hidden. The sync log lists the ids that still need a name."
+  "134510180": "Women's Fashion",
+  "271197747": "Kids Zone",
+  "396150038": "Men's Fashion",
+  "705956556": "Gadgets & Electronics",
+  "998486108": "Home & Lifestyle",
+  "1300614669": "Winter",
+  "_help": "Keys are ids made from the supplier category name (the live feed has no category ids). Value = the name customers see; you can rename it freely. A category the feed adds later shows up in the dry-run summary under Categories needing a name, with its id."
 }

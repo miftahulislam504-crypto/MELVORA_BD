@@ -10,7 +10,7 @@
     "instagram": { "size": "4:5" }
   },
   "hashtags": {
-    "base": ["MIxShopBD", "OnlineShopBD", "CashOnDelivery", "Bangladesh"],
+    "base": ["MelvoraBD", "OnlineShopBD", "CashOnDelivery", "Bangladesh"],
     "perPlatform": { "telegram": 5, "facebook": 5, "instagram": 10 },
     "byCategory": {}
   },

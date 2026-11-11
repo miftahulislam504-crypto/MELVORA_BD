@@ -10,5 +10,6 @@ jobs:
           K: ${{ secrets.SUPPLIER_API_KEY }}
           S: ${{ secrets.SUPPLIER_SECRET_KEY }}
         run: |
-          curl -sL -o out.txt -w "HTTP %{http_code} type=%{content_type} redirects=%{num_redirects}\n" -H "api-key: $K" -H "secret-key: $S" -H "Accept: application/json" "${BASE%/}/product?page=1"
-          head -c 300 out.txt
+          curl -sL -H "api-key: $K" -H "secret-key: $S" -H "Accept: application/json" "${BASE%/}/product?page=1" -o out.json
+          jq -c 'keys' out.json
+          jq -c '(if (.products|type)=="array" then .products[0] else .products.data[0] end) | del(.description, .short_description)' out.json | head -c 3500

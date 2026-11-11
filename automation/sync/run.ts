@@ -24,8 +24,8 @@ function readConfig<T>(path: string): Record<string, T> {
   return Object.fromEntries(Object.entries(parsed).filter(([k]) => !k.startsWith("_")));
 }
 
-const top = (map: Map<number, number>, n = 25) => [...map.entries()].sort((a, b) => b[1] - a[1]).slice(0, n);
-const bump = (map: Map<number, number>, key: number) => map.set(key, (map.get(key) ?? 0) + 1);
+const top = <K extends string | number>(map: Map<K, number>, n = 25) => [...map.entries()].sort((a, b) => b[1] - a[1]).slice(0, n);
+const bump = <K extends string | number>(map: Map<K, number>, key: K) => map.set(key, (map.get(key) ?? 0) + 1);
 
 /** Count per id plus a few example product names, so ids can be matched to names by eye. */
 interface Tally {
@@ -91,7 +91,11 @@ async function main(): Promise<void> {
 
     // Normalize and collect facts about the real response (the docs do not describe every field)
     const productKeys = new Set<string>();
-    const statusCounts = new Map<number, number>();
+    const statusCounts = new Map<string | number, number>();
+    const categoryNamesSeen = new Map<string, number>();
+    let withImages = 0;
+    let withVariants = 0;
+    let inStockCount = 0;
     const seenCategories = new Set<number>();
     const unmappedVariants = new Map<number, Tally>();
     let invalid = 0;
@@ -105,7 +109,11 @@ async function main(): Promise<void> {
         continue;
       }
       if (n.supplierStatus !== null) bump(statusCounts, n.supplierStatus);
-      if (n.stockQty !== null) stockFieldDetected = true;
+      else if (n.statusText !== null) bump(statusCounts, n.statusText);
+      if (n.stockQty !== null || n.stockAvailable !== null) stockFieldDetected = true;
+      if (n.categoryName) bump(categoryNamesSeen, n.categoryName);
+      if (n.imagePaths.length > 0) withImages++;
+      if (n.namedVariants.length > 0 || n.variantIds.length > 0) withVariants++;
       if (n.supplierCategoryId !== null) seenCategories.add(n.supplierCategoryId);
       normalized.push(n);
     }
@@ -121,6 +129,8 @@ async function main(): Promise<void> {
       policy: readEnvPolicy(),
     };
     const prepared = normalized.map((n) => prepareProduct(n, ctx));
+    inStockCount = prepared.filter((p) => p.row.in_stock).length;
+    const noPrice = prepared.filter((p) => p.row.selling_price === null).length;
     prepared.forEach((p) => p.unmappedVariantIds.forEach((id) => tally(unmappedVariants, id, p.row.name)));
     const priceFixedBelowCost = prepared.filter((p) => p.priceFixedBelowCost).length;
 
@@ -141,10 +151,17 @@ async function main(): Promise<void> {
       unmappedCategories: topTally(unmappedCategories),
       unmappedVariants: topTally(unmappedVariants),
       priceFixedBelowCost,
+      categoryNames: top(categoryNamesSeen),
+      withImages,
+      withVariants,
+      inStockCount,
+      noPrice,
     };
     const readable = [
       `Products: ${prepared.length} (skipped invalid: ${invalid}), pages: ${fetched.pagesFetched}, complete: ${fetched.complete}`,
       `Status values: ${top(statusCounts).map(([k, v]) => `${k} x${v}`).join(", ") || "none"}; stock field found: ${stockFieldDetected}`,
+      `With images: ${withImages}, with variants: ${withVariants}, in stock: ${inStockCount}, without a price: ${noPrice}, price fixed because it was below cost: ${priceFixedBelowCost}`,
+      `Categories in the feed: ${top(categoryNamesSeen).map(([k, v]) => `${k} x${v}`).join(", ") || "none"}`,
       `Categories needing a name:`,
       ...topTally(unmappedCategories).map((c) => `  id ${c.id} (${c.products} products) e.g. ${c.examples.join(" | ")}`),
       `Variants needing a label:`,

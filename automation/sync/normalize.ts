@@ -17,6 +17,14 @@ export interface NormalizedProduct {
   thumbnailPath: string | null;
   variantIds: number[];
   attributeId: number | null;
+  /** The live feed sends the category as a name (no id). */
+  categoryName: string | null;
+  /** Variants that already carry their own attribute and value, such as Color / White. */
+  namedVariants: { id: number; name: string; value: string }[];
+  /** Raw text status such as \"active\", when the feed does not send a number. */
+  statusText: string | null;
+  /** From stock_status when the feed sends one. null = unknown, fall back to the stock quantity. */
+  stockAvailable: boolean | null;
 }
 
 const STOCK_KEYS = ["stock", "stock_quantity", "quantity", "qty", "available_quantity"];
@@ -48,6 +56,41 @@ function readImagePaths(value: unknown): string[] {
   return paths;
 }
 
+const IN_STOCK_WORDS = new Set(["available", "in stock", "in_stock", "instock"]);
+const OUT_OF_STOCK_WORDS = new Set(["out of stock", "out_of_stock", "outofstock", "unavailable", "stock out", "stockout", "sold out"]);
+
+function readStockAvailable(value: unknown): boolean | null {
+  const t = toText(value)?.toLowerCase();
+  if (!t) return null;
+  if (IN_STOCK_WORDS.has(t)) return true;
+  if (OUT_OF_STOCK_WORDS.has(t)) return false;
+  return null;
+}
+
+function readNamedVariants(value: unknown): { id: number; name: string; value: string }[] {
+  if (!Array.isArray(value)) return [];
+  const out: { id: number; name: string; value: string }[] = [];
+  for (const entry of value) {
+    if (!entry || typeof entry !== "object") continue;
+    const e = entry as Record<string, unknown>;
+    const id = toNumber(e.id);
+    const name = toText(e.attribute);
+    const val = toText(e.variant);
+    if (id !== null && name && val && !out.some((v) => v.id === id)) out.push({ id, name, value: val });
+  }
+  return out;
+}
+
+/** Stable positive id from a category name, so a category keeps its id between syncs. */
+export function categoryIdFromName(name: string): number {
+  let h = 0x811c9dc5;
+  for (const ch of name.trim().toLowerCase()) {
+    h ^= ch.codePointAt(0) ?? 0;
+    h = Math.imul(h, 0x01000193) >>> 0;
+  }
+  return (h % 2_000_000_000) + 1;
+}
+
 function readVariantIds(value: unknown): number[] {
   if (!Array.isArray(value)) return [];
   const ids: number[] = [];
@@ -69,6 +112,11 @@ export function normalizeProduct(raw: RawProduct): NormalizedProduct | null {
   const name = toText(raw.name);
   if (id === null || !Number.isInteger(id) || !name) return null;
 
+  const statusRaw = toNumber(raw.status);
+  const statusText = statusRaw === null ? toText(raw.status) : null;
+  const categoryName = toText(typeof raw.category === "object" && raw.category !== null ? (raw.category as Record<string, unknown>).name : raw.category);
+  const stockAvailable = readStockAvailable(raw.stock_status);
+
   let stockQty: number | null = null;
   for (const key of STOCK_KEYS) {
     const n = toNumber(raw[key]);
@@ -80,7 +128,7 @@ export function normalizeProduct(raw: RawProduct): NormalizedProduct | null {
 
   return {
     supplierProductId: id,
-    supplierCategoryId: toNumber(raw.category_id),
+    supplierCategoryId: toNumber(raw.category_id) ?? (categoryName ? categoryIdFromName(categoryName) : null),
     productCode: toText(raw.product_code),
     name,
     supplierSlug: toText(raw.slug),
@@ -88,12 +136,17 @@ export function normalizeProduct(raw: RawProduct): NormalizedProduct | null {
     supplierPrice: toNumber(raw.price),
     supplierDiscount: toNumber(raw.discount),
     costPrice: toNumber(raw.sale_price),
-    suggestedPrice: toNumber(raw.reselling_price),
-    supplierStatus: toNumber(raw.status),
+    // The live feed has no reselling_price: its `price` is the supplier's listed price, used as the base price.
+    suggestedPrice: toNumber(raw.reselling_price) ?? toNumber(raw.price),
+    supplierStatus: statusRaw,
     stockQty,
-    imagePaths: readImagePaths(raw.product_image),
+    imagePaths: readImagePaths(raw.product_images ?? raw.product_image),
     thumbnailPath: toText(raw.thumbnail_img),
     variantIds: readVariantIds(raw.product_variant),
     attributeId: readAttributeId(raw.product_attribute),
+    categoryName,
+    namedVariants: readNamedVariants(raw.product_variants),
+    statusText,
+    stockAvailable,
   };
 }

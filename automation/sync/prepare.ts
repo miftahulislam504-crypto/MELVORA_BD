@@ -4,6 +4,8 @@ import { slugify } from "../lib/slug";
 import type { NormalizedProduct } from "./normalize";
 import { computePricing, type PricePolicy, type PricingRule } from "./pricing";
 
+const INACTIVE_WORDS = new Set(["inactive", "disabled", "draft", "deleted", "hidden", "unpublished", "suspended"]);
+
 export interface VariantLabel {
   name: string;
   value: string;
@@ -55,10 +57,11 @@ export interface PreparedProduct {
   hash: string;
 }
 
+/** Built from the name and code, not the supplier's slug: the supplier's slug can belong to an older name (a charger with a \"mens-winter-hoodie\" slug). */
 function candidateSlug(n: NormalizedProduct): string {
-  const fromSupplier = n.supplierSlug ? slugify(n.supplierSlug) : "";
-  if (fromSupplier) return fromSupplier;
-  return `${slugify(n.name) || "product"}-${n.productCode ? slugify(n.productCode) || n.supplierProductId : n.supplierProductId}`;
+  const suffix = n.productCode ? slugify(n.productCode) || n.supplierProductId : n.supplierProductId;
+  const base = slugify(n.name).slice(0, 60).replace(/-+$/, "");
+  return `${base || "product"}-${suffix}`;
 }
 
 export function prepareProduct(n: NormalizedProduct, ctx: PrepareContext): PreparedProduct {
@@ -66,20 +69,24 @@ export function prepareProduct(n: NormalizedProduct, ctx: PrepareContext): Prepa
   const rule = (categoryId !== null ? ctx.rules.get(categoryId) : undefined) ?? ctx.rules.get(0) ?? null;
 
   const unmapped: number[] = [];
-  const variants: PreparedVariant[] = n.variantIds.map((id) => {
-    const label = ctx.variantLabels[String(id)];
-    if (!label) unmapped.push(id);
-    return {
-      supplier_variant_id: id,
-      supplier_attribute_id: n.attributeId,
-      option_name: label?.name ?? null,
-      option_value: label?.value ?? null,
-    };
-  });
+  const variants: PreparedVariant[] =
+    n.namedVariants.length > 0
+      ? n.namedVariants.map((v) => ({ supplier_variant_id: v.id, supplier_attribute_id: null, option_name: v.name, option_value: v.value }))
+      : n.variantIds.map((id) => {
+          const label = ctx.variantLabels[String(id)];
+          if (!label) unmapped.push(id);
+          return {
+            supplier_variant_id: id,
+            supplier_attribute_id: n.attributeId,
+            option_name: label?.name ?? null,
+            option_value: label?.value ?? null,
+          };
+        });
 
   const pricing = computePricing({ id: n.supplierProductId, cost: n.costPrice, suggested: n.suggestedPrice }, rule, ctx.policy);
 
-  const isActive = ctx.activeStatuses === null || (n.supplierStatus !== null && ctx.activeStatuses.has(n.supplierStatus));
+  const textInactive = n.statusText !== null && INACTIVE_WORDS.has(n.statusText.toLowerCase());
+  const isActive = !textInactive && (ctx.activeStatuses === null || n.statusText !== null || (n.supplierStatus !== null && ctx.activeStatuses.has(n.supplierStatus)));
 
   const row = {
     category_id: categoryId,
@@ -93,7 +100,7 @@ export function prepareProduct(n: NormalizedProduct, ctx: PrepareContext): Prepa
     selling_price: pricing.sellingPrice,
     compare_at_price: pricing.compareAtPrice,
     supplier_status: n.supplierStatus,
-    in_stock: n.stockQty === null ? true : n.stockQty > 0,
+    in_stock: n.stockAvailable ?? (n.stockQty === null ? true : n.stockQty > 0),
     is_discontinued: !isActive,
   };
 

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { hoodie } from "./fixtures";
-import { normalizeProduct } from "./normalize";
+import { hoodie, liveCharger } from "./fixtures";
+import { categoryIdFromName, normalizeProduct } from "./normalize";
 import { prepareProduct, type PrepareContext } from "./prepare";
 import { DEFAULT_POLICY } from "./pricing";
 
@@ -21,7 +21,7 @@ test("prepares a database-ready product", () => {
   assert.equal(p.row.selling_price, 739);
   assert.ok(p.row.compare_at_price !== null && p.row.compare_at_price >= 909 && p.row.compare_at_price <= 979 && p.row.compare_at_price % 10 === 9);
   assert.equal(p.row.cost_price, 420);
-  assert.equal(p.candidateSlug, "mens-winter-hoodie-3002");
+  assert.equal(p.candidateSlug, "men-s-winter-hoodie-3002".replace("men-s", "mens"));
   assert.equal(p.variants[0].option_value, "M");
   assert.equal(p.variants[1].option_value, null);
   assert.deepEqual(p.unmappedVariantIds, [3]);
@@ -55,4 +55,31 @@ test("falls back to a name-based slug and strips unsafe html", () => {
   const p = prepareProduct(n, base);
   assert.equal(p.candidateSlug, "cotton-shirt-a-1");
   assert.equal(p.row.description_html, "<p>Soft</p>");
+});
+
+test("live feed shape: images, named variants, category by name, price and stock status", () => {
+  const n = normalizeProduct({ ...liveCharger })!;
+  assert.equal(n.imagePaths.length, 2);
+  assert.match(n.imagePaths[0], /^https:\/\/mohasagor\.com\.bd\//);
+  assert.equal(n.supplierCategoryId, categoryIdFromName("Gadgets & Electronics"));
+  assert.equal(categoryIdFromName(" gadgets & electronics "), n.supplierCategoryId);
+  const p = prepareProduct(n, { ...base, categoryIds: new Map([[n.supplierCategoryId!, 7]]) });
+  assert.equal(p.row.category_id, 7);
+  assert.equal(p.imagePaths.length, 2);
+  assert.deepEqual(p.variants.map((v) => [v.option_name, v.option_value]), [["Color", "White"], ["Color", "Blue"]]);
+  assert.deepEqual(p.unmappedVariantIds, []);
+  assert.equal(p.row.cost_price, 490);
+  assert.equal(p.row.suggested_price, 690);
+  assert.equal(p.row.selling_price, 679);
+  assert.equal(p.row.in_stock, true, "stock_status available wins over stock 0");
+  assert.equal(p.row.is_discontinued, false);
+  assert.equal(p.candidateSlug.startsWith("x01-full-charge-separator"), true);
+  assert.ok(!p.candidateSlug.includes("hoodie"));
+});
+
+test("live feed: inactive text status is discontinued, out_of_stock status is out of stock", () => {
+  const n = normalizeProduct({ ...liveCharger, status: "inactive", stock_status: "out_of_stock", stock: 9 })!;
+  const p = prepareProduct(n, base);
+  assert.equal(p.row.is_discontinued, true);
+  assert.equal(p.row.in_stock, false);
 });

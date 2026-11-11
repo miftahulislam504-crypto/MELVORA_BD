@@ -4,7 +4,7 @@ import { siteConfig } from "@/lib/config";
 
 export const metadata: Metadata = {
   title: "Terms of service",
-  description: "The terms for using the MIx Shop BD website and placing orders.",
+  description: "The terms for using the MELVORA BD website and placing orders.",
   alternates: { canonical: "/terms" },
 };
 

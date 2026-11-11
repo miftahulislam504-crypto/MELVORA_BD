@@ -1,0 +1,18 @@
+{
+  "_help": "Social content engine settings (Phase 6). The on/off switch, posts per day, repeat gap and platforms are in Admin > Social, not here. newProductDays: a product counts as new for this many days. maxAttempts: tries per platform before a failed post is given up and you are alerted. retryDelayMinutes: wait before a retry. showDiscount: draw the discount badge and struck-through price on the picture and say the discount in the caption (only when the product has a struck-through price). platforms.<name>.size is the picture shape: 1:1, 4:5 or 9:16. hashtags.base go on every post; hashtags.byCategory adds tags for a category (key = category slug, see the address of the category page); the category's own name is also turned into a tag. hashtags.perPlatform is the most tags per post. image.cropEdgesPercent cuts that share (0-15) off every edge of the supplier photo before it is placed on the picture: use it if the supplier's watermark sits at an edge.",
+  "newProductDays": 7,
+  "maxAttempts": 3,
+  "retryDelayMinutes": 30,
+  "showDiscount": true,
+  "platforms": {
+    "telegram": { "size": "4:5" },
+    "facebook": { "size": "4:5" },
+    "instagram": { "size": "4:5" }
+  },
+  "hashtags": {
+    "base": ["MIxShopBD", "OnlineShopBD", "CashOnDelivery", "Bangladesh"],
+    "perPlatform": { "telegram": 5, "facebook": 5, "instagram": 10 },
+    "byCategory": {}
+  },
+  "image": { "cropEdgesPercent": 0 }
+}

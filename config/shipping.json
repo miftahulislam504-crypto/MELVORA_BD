@@ -1,0 +1,8 @@
+{
+  "_help": "Delivery fee charged to the customer, in taka. insideDhakaDistricts are the districts that get the inside-Dhaka fee; every other district gets the outside fee. Confirmed by the owner: 60 inside Dhaka, 120 outside. Changing a fee needs a redeploy.",
+  "insideDhakaFee": 60,
+  "outsideDhakaFee": 120,
+  "insideDhakaDistricts": [
+    "Dhaka"
+  ]
+}

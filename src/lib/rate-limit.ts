@@ -29,6 +29,8 @@ export const RULES = {
   claimOrder: { scope: "claim-order", limit: 15, windowSeconds: 3600, message: `Too many attempts for this order number. ${wait}` },
   /** Cart price checks: cheap and public, so only a high ceiling against floods. */
   cartIp: { scope: "cart-ip", limit: 240, windowSeconds: 60, message: `Too many requests. ${wait}` },
+  /** The home page's endless product list: one request per screenful of scrolling. */
+  productsIp: { scope: "products-ip", limit: 120, windowSeconds: 60, message: `Too many requests. ${wait}` },
 } as const satisfies Record<string, Rule>;
 
 const IPV4 = /^(?:\d{1,3}\.){3}\d{1,3}$/;

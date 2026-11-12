@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { activeFilterCount, buildHref, cleanSearchText, listingParams, parseListingQuery, searchTokens } from "./listing";
+import { activeFilterCount, buildHref, cleanSearchText, listingParams, parseListingQuery, parseOffset, searchTokens } from "./listing";
 
 test("parseListingQuery applies safe defaults", () => {
   const q = parseListingQuery({});
@@ -65,4 +65,16 @@ test("activeFilterCount ignores search text, sort and page", () => {
   const query = parseListingQuery({ q: "x", sort: "price-asc", page: "2", category: "bags", stock: "1", min: "10" });
   assert.equal(activeFilterCount(query, false), 3);
   assert.equal(activeFilterCount(query, true), 2);
+});
+
+test("parseOffset accepts whole numbers and rejects the rest", () => {
+  assert.equal(parseOffset("0"), 0);
+  assert.equal(parseOffset("22"), 22);
+  assert.equal(parseOffset("10000"), 10_000);
+  assert.equal(parseOffset("10001"), null);
+  assert.equal(parseOffset("-1"), null);
+  assert.equal(parseOffset("1.5"), null);
+  assert.equal(parseOffset("abc"), null);
+  assert.equal(parseOffset(""), null);
+  assert.equal(parseOffset(null), null);
 });

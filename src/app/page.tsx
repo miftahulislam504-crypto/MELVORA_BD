@@ -1,19 +1,18 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import EmptyState from "@/components/EmptyState";
 import BenefitsStrip from "@/components/home/BenefitsStrip";
 import CategoryTiles from "@/components/home/CategoryTiles";
 import FlashDeals from "@/components/home/FlashDeals";
 import HeroSlider from "@/components/home/HeroSlider";
 import HomeHeading from "@/components/home/HomeHeading";
+import InfiniteProducts from "@/components/home/InfiniteProducts";
 import OfferBanner from "@/components/home/OfferBanner";
 import ProductRail from "@/components/home/ProductRail";
 import WhyChoose from "@/components/home/WhyChoose";
-import { ArrowRightIcon, FlameIcon, SparklesIcon, StarIcon } from "@/components/icons";
+import { FlameIcon, SparklesIcon, StarIcon } from "@/components/icons";
 import JsonLd from "@/components/JsonLd";
-import ProductCard from "@/components/ProductCard";
 import { pageWidth } from "@/components/ui";
-import { getCategories, getHomeShelves } from "@/lib/catalog";
+import { getCategories, getHomeShelves, HOME_MORE_SIZE, HOME_SHELF_SIZE } from "@/lib/catalog";
 import { getHomeData } from "@/lib/home";
 import { websiteJsonLd } from "@/lib/seo";
 
@@ -23,7 +22,7 @@ export const metadata: Metadata = { alternates: { canonical: "/" } };
 
 /**
  * The home page, top to bottom: slider, shopping benefits, shop by category, trending, special offer, new arrivals,
- * flash deals, best sellers, all products, why choose us (the announcement bar, header and footer come from the layout).
+ * flash deals, best sellers, why choose us, then all products as an endless list that loads more while you scroll (the announcement bar, header and footer come from the layout).
  * Text, slider pictures and the offer come from Admin > Homepage; trending, flash deals, best sellers and ratings come from the products.
  * A section with nothing to show is left out.
  */
@@ -68,22 +67,12 @@ export default async function Home() {
           </section>
         )}
 
+        {content.why.enabled && <WhyChoose title={content.why.title} items={content.why.items} />}
+
         {more.length > 0 && (
           <section aria-labelledby="all-heading">
             <HomeHeading id="all-heading" title="All Products" subtitle="Browse everything in the shop" />
-            <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:gap-4 lg:grid-cols-5">
-              {more.map((product) => (
-                <li key={product.id}>
-                  <ProductCard product={product} />
-                </li>
-              ))}
-            </ul>
-            <p className="mt-6 text-center">
-              <Link href="/shop" className="btn btn-primary min-h-12 rounded-full px-8">
-                Browse all products
-                <ArrowRightIcon width={18} height={18} />
-              </Link>
-            </p>
+            <InfiniteProducts initial={more} startOffset={HOME_SHELF_SIZE + more.length} initialHasMore={more.length === HOME_MORE_SIZE} />
           </section>
         )}
 
@@ -93,8 +82,6 @@ export default async function Home() {
           ) : (
             <EmptyState title="Products are on the way" text="We are getting the catalogue ready. Please check back soon." />
           ))}
-
-        {content.why.enabled && <WhyChoose title={content.why.title} items={content.why.items} />}
       </div>
     </div>
   );

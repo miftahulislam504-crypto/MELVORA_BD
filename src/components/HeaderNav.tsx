@@ -70,7 +70,7 @@ function Menu({ label, buttonClass, children, width = 260 }: { label: ReactNode;
 
 const itemClass = "flex min-h-11 items-center rounded-control px-3 text-sm font-medium text-ink hover:bg-brand-50";
 
-/** The menu row under the header: All Categories, Home, Categories, Deals and the rest. */
+/** The menu row under the header: All Categories, Home, Categories, Deals and the rest. Desktop only: on a phone the bottom bar and the search box do this job. */
 export default function HeaderNav({ categories }: Props) {
   const pathname = usePathname();
   const is = (href: string) => (href === "/" ? pathname === "/" : pathname === href || pathname.startsWith(`${href}/`));
@@ -96,7 +96,7 @@ export default function HeaderNav({ categories }: Props) {
   );
 
   return (
-    <nav aria-label="Main" className="border-b border-line bg-white md:bg-brand-50/40">
+    <nav aria-label="Main" className="hidden border-b border-line bg-brand-50/40 md:block">
       <div className={`${pageWidth} flex items-center justify-between gap-2 py-2 md:justify-start md:gap-x-9 md:py-2`}>
         <Menu
           width={280}

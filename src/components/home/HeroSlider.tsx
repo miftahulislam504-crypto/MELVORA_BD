@@ -13,35 +13,35 @@ function Slide({ banner, first }: { banner: HomeBanner; first: boolean }) {
   const [before, accent, after] = splitHeadline(banner.title, banner.highlight);
   const Heading = first ? "h1" : "h2";
   return (
-    <div className="relative isolate flex min-h-[13.5rem] w-full items-center overflow-hidden rounded-card bg-[linear-gradient(105deg,#000e38_0%,#001d6b_48%,#12318f_100%)] text-white sm:min-h-[18rem] md:min-h-[21rem] lg:min-h-[22.5rem]">
+    <div className="relative isolate flex aspect-[2/1] w-full items-center overflow-hidden rounded-card bg-[linear-gradient(105deg,#000e38_0%,#001d6b_48%,#12318f_100%)] text-white sm:aspect-[5/2] md:aspect-auto md:h-[17rem] lg:h-[19rem]">
       {/* Soft light behind the picture and a faint ring, like a showroom stage. */}
       <div aria-hidden="true" className="absolute -right-10 top-1/2 -z-10 h-[130%] w-[62%] -translate-y-1/2 rounded-full bg-[radial-gradient(closest-side,rgb(47_107_255/0.5),rgb(47_107_255/0))]" />
       <div aria-hidden="true" className="absolute -right-24 -top-24 -z-10 h-72 w-72 rounded-full border border-white/10" />
       <div aria-hidden="true" className="absolute -bottom-32 right-1/3 -z-10 h-72 w-72 rounded-full border border-white/10" />
 
-      <div className="relative z-10 w-[64%] pb-10 pl-9 pr-1 pt-5 sm:w-[55%] sm:pb-12 sm:pl-8 sm:pr-2 sm:pt-6 md:w-1/2 md:pb-16 md:pt-10 md:pl-12 lg:pl-14">
+      <div className="relative z-10 w-[62%] py-3 pb-7 pl-4 pr-1 sm:w-[55%] sm:py-4 sm:pb-9 sm:pl-8 sm:pr-2 md:w-1/2 md:pb-10 md:pl-12 lg:pl-14">
         {banner.badge && (
-          <span className="mb-3 inline-flex items-center gap-1.5 rounded-full bg-white/12 px-3 py-1.5 text-[11px] font-semibold ring-1 ring-white/20 sm:text-sm md:mb-5">
+          <span className="mb-2 hidden items-center gap-1.5 rounded-full bg-white/12 px-3 py-1 text-xs font-semibold ring-1 ring-white/20 sm:inline-flex md:mb-3 md:py-1.5 md:text-sm">
             <BoltIcon width={15} height={15} className="text-amber-400" fill="currentColor" strokeWidth={0} />
             {banner.badge}
           </span>
         )}
-        <Heading className="text-[1.65rem] font-extrabold leading-[1.1] sm:text-4xl md:text-5xl lg:text-[3.4rem]">
+        <Heading className="line-clamp-3 text-[1.2rem] font-extrabold leading-[1.15] sm:text-3xl md:text-4xl lg:text-[2.75rem]">
           {before}
           {accent && <span className="text-[#3b8bff]">{accent}</span>}
           {after}
         </Heading>
-        {banner.subtitle && <p className="mt-2 text-[13px] leading-snug text-white/85 sm:mt-3 sm:text-base md:mt-4 md:text-lg">{banner.subtitle}</p>}
+        {banner.subtitle && <p className="mt-1 line-clamp-1 text-xs leading-snug text-white/85 sm:mt-2 sm:line-clamp-2 sm:text-sm md:mt-3 md:text-base">{banner.subtitle}</p>}
         {(banner.ctaHref || banner.cta2Href) && (
-          <div className="mt-4 flex flex-wrap items-center gap-3 md:mt-7">
+          <div className="mt-2.5 flex flex-wrap items-center gap-3 sm:mt-3 md:mt-5">
             {banner.ctaHref && banner.ctaLabel && (
-              <Link href={banner.ctaHref} className="inline-flex min-h-10 items-center gap-2 rounded-full bg-white px-5 text-sm font-semibold text-brand-800 shadow-sm hover:bg-brand-50 md:min-h-12 md:px-7 md:text-base">
+              <Link href={banner.ctaHref} className="inline-flex min-h-8 items-center gap-1.5 rounded-full bg-white px-4 text-xs font-semibold text-brand-800 shadow-sm hover:bg-brand-50 sm:min-h-10 sm:gap-2 sm:px-5 sm:text-sm md:min-h-11 md:px-6">
                 {banner.ctaLabel}
-                <ArrowRightIcon width={18} height={18} />
+                <ArrowRightIcon width={16} height={16} />
               </Link>
             )}
             {banner.cta2Href && banner.cta2Label && (
-              <Link href={banner.cta2Href} className="hidden min-h-12 items-center rounded-full border border-white/70 px-7 text-base font-semibold text-white hover:bg-white/10 sm:inline-flex">
+              <Link href={banner.cta2Href} className="hidden min-h-10 items-center rounded-full border border-white/70 px-6 text-sm font-semibold text-white hover:bg-white/10 sm:inline-flex md:min-h-11">
                 {banner.cta2Label}
               </Link>
             )}
@@ -54,7 +54,7 @@ function Slide({ banner, first }: { banner: HomeBanner; first: boolean }) {
           {/* The stage under the picture. */}
           <div aria-hidden="true" className="absolute bottom-[9%] left-[8%] right-[4%] h-[14%] rounded-[50%] bg-brand-500/50 shadow-[0_0_40px_rgb(47_107_255/0.5)]" />
           <div aria-hidden="true" className="absolute bottom-[12%] left-[14%] right-[10%] h-[11%] rounded-[50%] bg-brand-400/60" />
-          <Image src={banner.imageUrl} alt="" fill sizes="(min-width: 768px) 50vw, 46vw" priority={first} unoptimized className="object-contain object-[50%_62%] p-2 sm:p-4 md:p-6" />
+          <Image src={banner.imageUrl} alt="" fill sizes="(min-width: 768px) 50vw, 46vw" priority={first} unoptimized className="object-contain object-[50%_55%] p-1.5 sm:p-3 md:p-5" />
         </div>
       )}
     </div>
@@ -62,7 +62,7 @@ function Slide({ banner, first }: { banner: HomeBanner; first: boolean }) {
 }
 
 /**
- * The big slider at the top of the home page: swipe on a phone, arrows and dots, and it moves by itself every few seconds
+ * The slider at the top of the home page, a wide and short banner (about 2:1 on a phone): swipe on a phone, arrows (desktop) and dots, and it moves by itself every few seconds
  * (stops while a finger or the mouse is on it, while the tab is hidden, and for people who asked for less motion).
  * The slides come from Admin > Homepage.
  */
@@ -94,7 +94,7 @@ export default function HeroSlider({ banners }: { banners: HomeBanner[] }) {
     setIndex(Math.min(count - 1, Math.max(0, Math.round(el.scrollLeft / el.clientWidth))));
   }
 
-  const arrow = "absolute top-1/2 z-10 flex h-8 w-8 md:h-9 md:w-9 -translate-y-1/2 items-center justify-center rounded-full bg-brand-900/45 text-white ring-1 ring-white/25 backdrop-blur-sm hover:bg-brand-900/70 md:opacity-0 md:transition-opacity md:group-hover:opacity-100 md:focus-visible:opacity-100";
+  const arrow = "absolute top-1/2 z-10 hidden h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full bg-brand-900/45 text-white ring-1 ring-white/25 backdrop-blur-sm hover:bg-brand-900/70 md:flex md:opacity-0 md:transition-opacity md:group-hover:opacity-100 md:focus-visible:opacity-100";
 
   return (
     <section
@@ -119,13 +119,13 @@ export default function HeroSlider({ banners }: { banners: HomeBanner[] }) {
 
         {count > 1 && (
           <>
-            <button type="button" aria-label="Previous slide" onClick={() => goTo(index - 1)} className={`${arrow} left-1 md:left-4`}>
+            <button type="button" aria-label="Previous slide" onClick={() => goTo(index - 1)} className={`${arrow} md:left-4`}>
               <ChevronLeftIcon width={20} height={20} />
             </button>
-            <button type="button" aria-label="Next slide" onClick={() => goTo(index + 1)} className={`${arrow} right-1 md:right-4`}>
+            <button type="button" aria-label="Next slide" onClick={() => goTo(index + 1)} className={`${arrow} md:right-4`}>
               <ChevronRightIcon width={20} height={20} />
             </button>
-            <div className="absolute bottom-3 left-9 z-10 flex items-center gap-2 sm:left-8 md:bottom-6 md:left-12 lg:left-14" role="group" aria-label="Choose a slide">
+            <div className="absolute inset-x-0 bottom-1 z-10 flex items-center justify-center gap-1.5 md:bottom-3" role="group" aria-label="Choose a slide">
               {banners.map((banner, i) => (
                 <button
                   key={`dot-${banner.id || "default"}`}
@@ -133,9 +133,9 @@ export default function HeroSlider({ banners }: { banners: HomeBanner[] }) {
                   aria-label={`Go to slide ${i + 1}`}
                   aria-current={i === index ? "true" : undefined}
                   onClick={() => goTo(i)}
-                  className="flex h-6 items-center"
+                  className="flex h-5 items-center px-0.5"
                 >
-                  <span className={`block h-2 rounded-full transition-all ${i === index ? "w-7 bg-white" : "w-2 bg-white/45"}`} />
+                  <span className={`block h-1.5 rounded-full transition-all ${i === index ? "w-5 bg-white" : "w-1.5 bg-white/50"}`} />
                 </button>
               ))}
             </div>

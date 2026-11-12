@@ -40,6 +40,8 @@
     scroll-behavior: smooth;
   }
   body {
+    /* A phone must never scroll sideways: whatever sticks out is cut instead of widening the page. (clip, not hidden, so the sticky header keeps working.) */
+    overflow-x: clip;
     background: var(--color-canvas);
     color: var(--color-ink);
     font-family: var(--font-sans);

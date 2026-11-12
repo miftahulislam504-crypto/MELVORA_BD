@@ -99,3 +99,10 @@ export function listingParams(query: ListingQuery, options: { fixedCategory?: bo
 export function activeFilterCount(query: ListingQuery, fixedCategory: boolean): number {
   return [!fixedCategory && query.category, query.inStock, query.minPrice !== null, query.maxPrice !== null].filter(Boolean).length;
 }
+
+/** The `offset` of the endless product list: a whole number from 0 up to `max`, or null when it is missing or not valid. */
+export function parseOffset(value: string | null | undefined, max = 10_000): number | null {
+  if (!value || !/^\d{1,6}$/.test(value)) return null;
+  const n = Number(value);
+  return n <= max ? n : null;
+}

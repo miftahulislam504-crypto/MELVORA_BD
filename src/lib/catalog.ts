@@ -285,6 +285,9 @@ export interface HomeShelves {
 
 const SHELF = 10;
 const MORE = 12;
+/** How many products the home page shows before the endless list starts, and how many each load adds. */
+export const HOME_SHELF_SIZE = SHELF;
+export const HOME_MORE_SIZE = MORE;
 
 /** Every product shelf of the home page, read in one go. A shelf that cannot be read is simply empty. */
 export const getHomeShelves = cache(async (): Promise<HomeShelves> => {
@@ -294,8 +297,8 @@ export const getHomeShelves = cache(async (): Promise<HomeShelves> => {
     const db = getPublicClient();
     const [trending, newest, more, flash, pinned, sold] = await Promise.all([
       withCardColumns((c) => db.from("public_products").select(c).eq("is_featured", true).order("in_stock", { ascending: false }).order("created_at", { ascending: false }).limit(SHELF)),
-      withCardColumns((c) => db.from("public_products").select(c).order("in_stock", { ascending: false }).order("created_at", { ascending: false }).range(0, SHELF - 1)),
-      withCardColumns((c) => db.from("public_products").select(c).order("in_stock", { ascending: false }).order("created_at", { ascending: false }).range(SHELF, SHELF + MORE - 1)),
+      withCardColumns((c) => db.from("public_products").select(c).order("in_stock", { ascending: false }).order("created_at", { ascending: false }).order("id").range(0, SHELF - 1)),
+      withCardColumns((c) => db.from("public_products").select(c).order("in_stock", { ascending: false }).order("created_at", { ascending: false }).order("id").range(SHELF, SHELF + MORE - 1)),
       db.from("public_products").select(CARD_COLS).eq("is_flash_deal", true).order("in_stock", { ascending: false }).order("created_at", { ascending: false }).limit(SHELF),
       db.from("public_products").select(CARD_COLS).eq("is_best_seller", true).order("in_stock", { ascending: false }).order("created_at", { ascending: false }).limit(SHELF),
       db.from("public_best_sellers").select("product_id, units_sold").order("units_sold", { ascending: false }).limit(SHELF),
@@ -329,6 +332,29 @@ export const getHomeShelves = cache(async (): Promise<HomeShelves> => {
     return { ...empty, failed: true };
   }
 });
+
+/**
+ * The next products of the home page's endless "All products" list, starting at `offset` (same order as the home page, so nothing is
+ * repeated or skipped). One extra row is read to know whether there is more. `failed` is true when the database could not be read.
+ */
+export async function listMoreProducts(offset: number, size = MORE): Promise<{ items: ProductSummary[]; hasMore: boolean; failed: boolean }> {
+  if (!configured()) return { items: [], hasMore: false, failed: false };
+  try {
+    const { data, error } = await withCardColumns((c) =>
+      getPublicClient().from("public_products").select(c).order("in_stock", { ascending: false }).order("created_at", { ascending: false }).order("id").range(offset, offset + size),
+    );
+    if (error) {
+      if (error.code === "PGRST103") return { items: [], hasMore: false, failed: false };
+      report("more products", error);
+      return { items: [], hasMore: false, failed: true };
+    }
+    const rows = asProducts(data);
+    return { items: rows.slice(0, size), hasMore: rows.length > size, failed: false };
+  } catch (error) {
+    report("more products", error);
+    return { items: [], hasMore: false, failed: true };
+  }
+}
 
 /** The Deals page: products with a struck-through price, flash deals first, then the biggest discount. Needs migration 0011. */
 export async function listDeals(page: number): Promise<ListingResult> {

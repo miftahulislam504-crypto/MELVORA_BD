@@ -45,9 +45,9 @@ export default function CategoryTiles({ categories }: { categories: Category[] }
               href={`/category/${category.slug}`}
               aria-label={category.name}
               title={category.name}
-              className="flex h-14 w-14 items-center justify-center rounded-card border border-brand-100/70 bg-gradient-to-b from-brand-50 to-brand-50/60 text-brand-700 transition-colors hover:border-brand-700 sm:h-16 sm:w-16 md:h-full md:w-full md:flex-col md:gap-2 md:px-3 md:py-4"
+              className="flex h-[4.5rem] w-[4.5rem] items-center justify-center rounded-card border border-brand-100/70 bg-gradient-to-b from-brand-50 to-brand-50/60 text-brand-700 transition-colors hover:border-brand-700 sm:h-20 sm:w-20 md:h-full md:w-full md:flex-col md:gap-2 md:px-3 md:py-5"
             >
-              <CategoryIcon category={category} size={30} />
+              <CategoryIcon category={category} size={36} />
               <span className="hidden text-sm font-semibold leading-tight text-ink md:block md:text-center">{category.name}</span>
               {category.productCount !== null && <span className="hidden text-xs leading-none text-muted md:block">{productCountLabel(category.productCount)}</span>}
             </Link>

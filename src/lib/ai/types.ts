@@ -20,6 +20,14 @@ export interface ProviderConfig {
   headers?: Record<string, string>;
   /** Merged into the request body (advanced, for provider specific options). */
   extraBody?: Record<string, unknown>;
+  /** The model can look at pictures. Only providers with this switched on get the images a task attaches; the others get the text alone. */
+  vision?: boolean;
+}
+
+/** A picture sent along with the text (Phase 10: product photos). `data` is base64 without the "data:" prefix. */
+export interface ImagePart {
+  mimeType: string;
+  data: string;
 }
 
 export interface BreakerConfig {
@@ -70,6 +78,7 @@ export interface ProviderRequest {
   maxTokens: number;
   temperature: number;
   timeoutMs: number;
+  images?: ImagePart[];
 }
 
 export type Env = Record<string, string | undefined>;

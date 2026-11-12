@@ -18,6 +18,8 @@
     "sync:dry": "tsx automation/sync/run.ts --mode=full --dry-run",
     "alerts": "tsx automation/alerts/run.ts",
     "ai:check": "tsx automation/ai/check.ts",
+    "seo:content": "tsx automation/seo/run.ts",
+    "seo:content:dry": "tsx automation/seo/run.ts --dry-run",
     "social": "tsx automation/social/run.ts",
     "social:dry": "tsx automation/social/run.ts --dry-run",
     "bot": "tsx automation/bot/run.ts",

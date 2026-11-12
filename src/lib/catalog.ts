@@ -45,6 +45,13 @@ export interface ProductDetail extends ProductSummary {
   product_code: string | null;
   description_html: string | null;
   updated_at: string;
+  /**
+   * The shop's own text for this product (Phase 10, migration 0012). Null or missing until the content job has written it;
+   * `name` is already the AI title when there is one, because the public view does that.
+   */
+  seo_meta_description?: string | null;
+  seo_description_en?: string | null;
+  seo_description_bn?: string | null;
 }
 
 export interface ProductImage {
@@ -81,6 +88,8 @@ export interface ListingResult {
 
 const SUMMARY_COLS: string = "id, category_id, name, slug, selling_price, compare_at_price, thumbnail_url, in_stock, is_featured, created_at";
 const DETAIL_COLS: string = `${SUMMARY_COLS}, product_code, description_html, updated_at`;
+/** Detail plus the shop's own text. A database without migration 0012 does not have these, so the page asks again with DETAIL_COLS. */
+const DETAIL_SEO_COLS: string = `${DETAIL_COLS}, seo_meta_description, seo_description_en, seo_description_bn`;
 /** Card columns: the summary plus what migration 0011 adds (rating, flash deal, best seller, discount). */
 const CARD_COLS: string = `${SUMMARY_COLS}, rating_avg, rating_count, is_flash_deal, is_best_seller, discount_percent`;
 
@@ -186,7 +195,9 @@ export const getHomeProducts = cache(async (): Promise<{ featured: ProductSummar
 export const getProductBySlug = cache(async (slug: string): Promise<ProductDetail | null> => {
   if (!configured() || !/^[a-z0-9-]+$/.test(slug)) return null;
   try {
-    const { data, error } = await getPublicClient().from("public_products").select(DETAIL_COLS).eq("slug", slug).maybeSingle();
+    const db = getPublicClient();
+    let { data, error } = await db.from("public_products").select(DETAIL_SEO_COLS).eq("slug", slug).maybeSingle();
+    if (isMissingColumn(error)) ({ data, error } = await db.from("public_products").select(DETAIL_COLS).eq("slug", slug).maybeSingle());
     if (error) {
       report("product", error);
       return null;

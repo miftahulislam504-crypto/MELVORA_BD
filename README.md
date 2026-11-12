@@ -264,3 +264,18 @@ Facebook/Instagram post-এর comment আর Facebook Messenger-এর মে�
 - সাইটের page cache নেই: প্রতি অনুরোধে render হয়, তাই দাম ও stock সঙ্গে সঙ্গে বদলায়। এখনকার Worker (gzip ১.৩ MiB, সীমা ৩ MiB) ভার সামলাবে; ধীর লাগলে আলাদা করে ঠিক করা হবে।
 - Admin MFA, ফোন যাচাই বা fake-COD blocklist বানানো হয়নি। আগের মতোই ঘণ্টায় ৫ অর্ডার/ফোন সীমা আছে।
 - নতুন Phase 3-এর অসমাপ্ত জিনিস (coupon, bKash/Nagad হাতে-যাচাই, wishlist, return request, cart drawer) এখনো বানানো হয়নি; বলুন কোনটা কবে চান।
+
+## Phase 10: Product content (নিজস্ব title ও description, English + বাংলা)
+
+Mohasagor-এর title ও description সব reseller-এর একই, তাই Google এগুলোকে duplicate ধরে। এই Phase-এ AI router প্রতিটা প্রোডাক্টের supplier title, description ও main ছবি দেখে নিজস্ব **English title**, meta description, **English description** আর **বাংলা description** লেখে। Supplier-এর মূল লেখা `name` ও `description_html`-এ অক্ষত থাকে (order, sync ও supplier queue সেগুলোই ব্যবহার করে)। URL (`slug`) কখনো বদলায় না।
+
+1. Supabase SQL Editor-এ `supabase/migrations/0012_seo_content.sql` run করুন (0011-এর পরে)। এটা না চালালে সাইট আগের মতোই চলে।
+2. অন্তত একটা AI key GitHub secret-এ রাখুন (Phase 5)। **Gemini key দিন**: শুধু Gemini প্রোডাক্টের ছবি দেখে, বাকি provider শুধু লেখা দেখে।
+3. Actions > "Product content" > Run workflow > mode `dry-run`, limit `5`। Summary page-এ লেখাগুলো পড়ুন (title, meta, English, বাংলা)। ভালো মনে হলে mode `write` দিয়ে আবার চালান।
+4. এরপর প্রতি ৪ ঘণ্টায় নিজে নিজে ৩০টা করে প্রোডাক্ট হয়। কিছু বাকি না থাকলে run কয়েক সেকেন্ডে শেষ হয়।
+
+**কীভাবে কাজ করে:** `seo_content_queue` view দেখায় কোন প্রোডাক্টের নিজস্ব লেখা নেই বা supplier-এর লেখা বদলেছে। লেখা সাইটে দেখায় product page-এ (English আগে, তারপর "পণ্যের বিবরণ" বাংলায়), আর `public_products` view-এর `name` তখন AI title হয়ে যায়, তাই card, cart ও wishlist-এও একই নাম দেখায়। AI-র উত্তর কড়া checks পার না হলে (title English কিনা, বাংলা অংশে যথেষ্ট বাংলা কিনা, supplier-এর লেখায় নেই এমন সংখ্যা, "original", "100%", "warranty", "best quality"-র মতো দাবি, HTML, link) সেটা save হয় না; প্রোডাক্ট supplier-এর লেখাই দেখায় আর পরের run-এ আবার চেষ্টা হয়। একই লেখায় ৩ বার ব্যর্থ হলে supplier-এর লেখা বদলানো পর্যন্ত থামে (`--retry-failed` দিলে আবার চেষ্টা হয়)।
+
+**হাতে চালাতে:** `npm run seo:content:dry`, `npm run seo:content -- --limit=100`, `npm run seo:content -- --product=MS-4821` (একটা প্রোডাক্ট, আগে লেখা থাকলেও আবার লেখে)। কোড `automation/seo/` ও `src/lib/ai/product-content.ts`।
+
+**মনে রাখবেন:** Gemini ও OpenRouter-এর free plan-এ prompt training-এ ব্যবহার হতে পারে। এখানে শুধু প্রোডাক্টের লেখা ও ছবি যায়, কোনো customer data নয়। Free plan-এর per-minute limit-এর জন্য প্রতি প্রোডাক্টের মাঝে ৫ সেকেন্ড বিরতি থাকে (`SEO_DELAY_MS`, `SEO_BATCH` env দিয়ে বদলানো যায়)।

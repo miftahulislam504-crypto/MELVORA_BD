@@ -12,12 +12,12 @@ import { extractNumbers, type OutputSpec } from "./validate";
 const SHOP = "MELVORA BD";
 
 /** Promises the shop has not made. Neither AI answers nor templates may contain them. */
-const FORBIDDEN_PROMISES = ["গ্যারান্টি", "গ্যারান্টেড", "guarantee", "ফ্রি ডেলিভারি", "free delivery", "রিফান্ড", "refund", "ওয়ারেন্টি", "warranty", "অরিজিনাল"];
+export const FORBIDDEN_PROMISES = ["গ্যারান্টি", "গ্যারান্টেড", "guarantee", "ফ্রি ডেলিভারি", "free delivery", "রিফান্ড", "refund", "ওয়ারেন্টি", "warranty", "অরিজিনাল"];
 
-const clip = (text: string, max: number) => text.replace(/<\/?data>/gi, " ").replace(/\s+/g, " ").trim().slice(0, max);
+export const clip = (text: string, max: number) => text.replace(/<\/?data>/gi, " ").replace(/\s+/g, " ").trim().slice(0, max);
 
 /** Latin words of a name, so a product or brand name written in English does not count against the Bengali share. */
-const latinWords = (...texts: (string | null | undefined)[]) =>
+export const latinWords = (...texts: (string | null | undefined)[]) =>
   texts.flatMap((t) => (t ?? "").match(/[A-Za-z][A-Za-z0-9'’&.-]*/g) ?? []).filter((w) => w.length > 0);
 
 /* ------------------------------------------------------------------ caption */

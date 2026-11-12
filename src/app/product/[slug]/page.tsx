@@ -8,6 +8,7 @@ import Price from "@/components/Price";
 import ProductGallery from "@/components/ProductGallery";
 import ProductGrid from "@/components/ProductGrid";
 import ProductPurchase from "@/components/ProductPurchase";
+import ProductText from "@/components/ProductText";
 import ProductViewTracker from "@/components/ProductViewTracker";
 import WishlistButton from "@/components/WishlistButton";
 import HomeHeading from "@/components/home/HomeHeading";
@@ -30,7 +31,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 
   const images = await getProductImages(product.id);
   const image = images[0]?.url ?? product.thumbnail_url;
-  const description = truncate(stripTags(product.description_html), 160) || `Buy ${product.name} at ${siteConfig.name}. Cash on delivery across Bangladesh.`;
+  const description = product.seo_meta_description?.trim() || truncate(stripTags(product.seo_description_en || product.description_html), 160) || `Buy ${product.name} at ${siteConfig.name}. Cash on delivery across Bangladesh.`;
 
   return {
     title: product.name,
@@ -78,7 +79,7 @@ export default async function ProductPage({ params }: Props) {
           name: product.name,
           slug: product.slug,
           productCode: product.product_code,
-          descriptionHtml: product.description_html,
+          descriptionHtml: product.seo_description_en || product.description_html,
           images: gallery.map((g) => g.url),
           price: product.selling_price,
           inStock: product.in_stock,
@@ -166,15 +167,32 @@ export default async function ProductPage({ params }: Props) {
             </div>
           </div>
 
-          {/* description_html is sanitized during the supplier sync: simple tags only, no attributes, no scripts. */}
-          {product.description_html && (
+          {/* The shop's own text (English, then Bengali) is shown when the content job has written it; otherwise the supplier's description. */}
+          {product.seo_description_en ? (
             <section aria-labelledby="desc-heading" className="mt-10 rounded-card border border-line bg-white p-5 shadow-sm sm:mt-14 sm:p-8">
               <div className="mb-5 flex items-center gap-2.5">
                 <span aria-hidden="true" className="h-6 w-1 rounded-full bg-brand-700 md:h-7" />
                 <h2 id="desc-heading" className="text-xl font-extrabold text-ink md:text-2xl">Product Details</h2>
               </div>
-              <div className="rich-text max-w-3xl" dangerouslySetInnerHTML={{ __html: product.description_html }} />
+              <ProductText text={product.seo_description_en} className="max-w-3xl" />
+              {product.seo_description_bn && (
+                <div lang="bn" className="mt-8 border-t border-line pt-6">
+                  <h3 className="mb-3 text-lg font-extrabold text-ink">পণ্যের বিবরণ</h3>
+                  <ProductText text={product.seo_description_bn} className="max-w-3xl" />
+                </div>
+              )}
             </section>
+          ) : (
+            product.description_html && (
+              /* description_html is sanitized during the supplier sync: simple tags only, no attributes, no scripts. */
+              <section aria-labelledby="desc-heading" className="mt-10 rounded-card border border-line bg-white p-5 shadow-sm sm:mt-14 sm:p-8">
+                <div className="mb-5 flex items-center gap-2.5">
+                  <span aria-hidden="true" className="h-6 w-1 rounded-full bg-brand-700 md:h-7" />
+                  <h2 id="desc-heading" className="text-xl font-extrabold text-ink md:text-2xl">Product Details</h2>
+                </div>
+                <div className="rich-text max-w-3xl" dangerouslySetInnerHTML={{ __html: product.description_html }} />
+              </section>
+            )
           )}
 
           {related.length > 0 && (

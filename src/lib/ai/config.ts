@@ -59,6 +59,7 @@ function parseProvider(value: unknown, index: number, warnings: string[]): Provi
     jsonMode: value.jsonMode === true,
     headers,
     extraBody: isObject(value.extraBody) ? value.extraBody : undefined,
+    ...(value.vision === true ? { vision: true } : {}),
   };
 }
 

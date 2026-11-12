@@ -13,10 +13,13 @@
       "type": "gemini",
       "model": "gemini-flash-latest",
       "enabled": true,
-      "keyEnv": ["GEMINI_API_KEY"],
+      "keyEnv": [
+        "GEMINI_API_KEY"
+      ],
       "timeoutMs": 12000,
       "retries": 1,
-      "jsonMode": true
+      "jsonMode": true,
+      "vision": true
     },
     {
       "id": "groq",
@@ -24,7 +27,9 @@
       "baseUrl": "https://api.groq.com/openai/v1",
       "model": "openai/gpt-oss-120b",
       "enabled": true,
-      "keyEnv": ["GROQ_API_KEY"],
+      "keyEnv": [
+        "GROQ_API_KEY"
+      ],
       "timeoutMs": 10000,
       "retries": 1,
       "jsonMode": true
@@ -35,18 +40,25 @@
       "baseUrl": "https://openrouter.ai/api/v1",
       "model": "openrouter/free",
       "enabled": true,
-      "keyEnv": ["OPENROUTER_API_KEY"],
+      "keyEnv": [
+        "OPENROUTER_API_KEY"
+      ],
       "timeoutMs": 20000,
       "retries": 0,
       "jsonMode": false,
-      "headers": { "X-Title": "MIx Shop BD" }
+      "headers": {
+        "X-Title": "MIx Shop BD"
+      }
     },
     {
       "id": "cloudflare",
       "type": "cloudflare",
       "model": "@cf/google/gemma-3-12b-it",
       "enabled": true,
-      "keyEnv": ["CLOUDFLARE_ACCOUNT_ID", "CLOUDFLARE_AI_TOKEN"],
+      "keyEnv": [
+        "CLOUDFLARE_ACCOUNT_ID",
+        "CLOUDFLARE_AI_TOKEN"
+      ],
       "timeoutMs": 15000,
       "retries": 1,
       "jsonMode": false

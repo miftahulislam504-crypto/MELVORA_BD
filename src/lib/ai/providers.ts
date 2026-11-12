@@ -37,6 +37,8 @@ interface Prepared {
 
 function prepare(p: ProviderConfig, req: ProviderRequest, env: Env): Prepared {
   const key = env[p.keyEnv[0]] ?? "";
+  // Pictures go only to providers marked `vision`; everyone else answers from the text alone.
+  const images = p.vision && req.images && req.images.length > 0 ? req.images : [];
   if (p.type === "gemini") {
     const generationConfig: Record<string, unknown> = { temperature: req.temperature, maxOutputTokens: req.maxTokens };
     if (req.json && p.jsonMode) generationConfig.responseMimeType = "application/json";
@@ -45,7 +47,7 @@ function prepare(p: ProviderConfig, req: ProviderRequest, env: Env): Prepared {
       headers: { "x-goog-api-key": key },
       body: {
         systemInstruction: { parts: [{ text: req.system }] },
-        contents: [{ role: "user", parts: [{ text: req.user }] }],
+        contents: [{ role: "user", parts: [{ text: req.user }, ...images.map((img) => ({ inlineData: { mimeType: img.mimeType, data: img.data } }))] }],
         generationConfig,
         ...p.extraBody,
       },
@@ -53,7 +55,13 @@ function prepare(p: ProviderConfig, req: ProviderRequest, env: Env): Prepared {
   }
   const messages = [
     { role: "system", content: req.system },
-    { role: "user", content: req.user },
+    {
+      role: "user",
+      content:
+        p.type === "openai" && images.length > 0
+          ? [{ type: "text", text: req.user }, ...images.map((img) => ({ type: "image_url", image_url: { url: `data:${img.mimeType};base64,${img.data}` } }))]
+          : req.user,
+    },
   ];
   if (p.type === "openai") {
     return {

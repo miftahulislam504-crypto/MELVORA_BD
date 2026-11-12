@@ -1,7 +1,7 @@
 import { MemoryBreakerStore, isOpen, recordFailure, recordSuccess, type BreakerState, type BreakerStore } from "./breaker";
 import { configuredProviders, defaultAiConfig } from "./config";
 import { callProvider } from "./providers";
-import { AiProviderError, type AiConfig, type Env, type ErrorKind, type FetchLike, type ProviderConfig } from "./types";
+import { AiProviderError, type AiConfig, type Env, type ErrorKind, type FetchLike, type ImagePart, type ProviderConfig } from "./types";
 import { validateOutput, type OutputSpec } from "./validate";
 
 /** A job for the router: how to ask, how to check the answer, and what to use when no AI answer is good enough. */
@@ -10,6 +10,8 @@ export interface AiTask<I> {
   system(input: I): string;
   user(input: I): string;
   spec(input: I): OutputSpec;
+  /** Pictures to attach (Phase 10). Only providers with `vision: true` in config/ai-providers.json receive them. */
+  images?(input: I): ImagePart[];
   /** The answer used when every provider fails or returns something that does not pass the checks. Must pass the same checks. */
   template(input: I): string;
   maxTokens?: number;
@@ -109,10 +111,12 @@ export async function runAi<I, V = string>(task: AiTask<I>, input: I, deps: Rout
   let spec: OutputSpec;
   let system: string;
   let user: string;
+  let images: ImagePart[] = [];
   try {
     spec = task.spec(input);
     system = task.system(input);
     user = task.user(input);
+    images = task.images?.(input) ?? [];
   } catch (error) {
     return { ok: false, source: "none", provider: null, model: null, text: "", value: null, attempts, error: `task input problem: ${error instanceof Error ? error.message : "unknown"}`, latencyMs: now() - started };
   }
@@ -147,7 +151,7 @@ export async function runAi<I, V = string>(task: AiTask<I>, input: I, deps: Rout
       try {
         const text = await callProvider(
           p,
-          { system, user, json: Boolean(spec.json), maxTokens: task.maxTokens ?? 1024, temperature: task.temperature ?? 0.4, timeoutMs: Math.min(p.timeoutMs, remaining) },
+          { system, user, json: Boolean(spec.json), maxTokens: task.maxTokens ?? 1024, temperature: task.temperature ?? 0.4, timeoutMs: Math.min(p.timeoutMs, remaining), ...(images.length > 0 ? { images } : {}) },
           env,
           fetchImpl,
         );

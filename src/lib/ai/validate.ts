@@ -32,6 +32,8 @@ export interface OutputSpec {
   allowEmoji?: boolean;
   /** Phrases (any letter case) that must not appear. */
   forbid?: string[];
+  /** Extra check on the parsed JSON (field by field rules the schema cannot say). Returns the problem, or null when fine. */
+  check?: (value: unknown) => string | null;
 }
 
 export type Verdict = { ok: true; text: string; value: unknown } | { ok: false; reason: string };
@@ -164,6 +166,15 @@ export function validateOutput(raw: string, spec: OutputSpec): Verdict {
     if (problem) return { ok: false, reason: `wrong JSON shape: ${problem}` };
     value = parsed.value;
     freeText = freeTextOf(parsed.value, spec.json);
+    if (spec.check) {
+      let extra: string | null;
+      try {
+        extra = spec.check(parsed.value);
+      } catch {
+        extra = "the answer could not be checked";
+      }
+      if (extra) return { ok: false, reason: extra };
+    }
   } else {
     if (spec.minChars !== undefined && text.length < spec.minChars) return { ok: false, reason: "answer too short" };
     if (spec.maxChars !== undefined && text.length > spec.maxChars) return { ok: false, reason: "answer too long" };

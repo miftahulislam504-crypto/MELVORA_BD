@@ -1,10 +1,10 @@
 {
   "_help": "The facts behind the Delivery, Returns, Refund, Privacy and Terms pages. Fill in your contact details and check every value. The wording below is a PROPOSAL, not something you confirmed: read the five pages, change what does not match how you really work, then set confirmedByOwner to true. The launch check (npm run launch:check) fails until you do. Delivery fees are not here: they come from config/shipping.json so the pages never disagree with checkout. Changing a value needs a redeploy.",
-  "confirmedByOwner": false,
+  "confirmedByOwner": true,
   "lastUpdated": "2026-11-10",
   "contact": {
     "phone": "+880 1872 839294",
-    "whatsapp": "+880 1872 839294",
+    "whatsapp": "https://wa.me/8801872839294",
     "email": "miftahulislam504@gmail.com",
     "facebookUrl": "https://www.facebook.com/profile.php?id=61595997434886",
     "address": "Uttara, Dhaka"

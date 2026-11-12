@@ -19,8 +19,16 @@ test("selling price is the base minus 10, ending in 9", () => {
   assert.equal(sell(560), 549);
   assert.equal(sell(750), 739);
   assert.equal(sell(500), 489);
-  assert.equal(sell(60), 49);
-  assert.equal(sell(110), 99);
+  assert.equal(sell(160), 149);
+});
+
+test("base prices up to 150 get no step-down", () => {
+  const sell = (suggested: number) => computePricing({ id: 1, cost: 1, suggested }, null).sellingPrice;
+  assert.equal(sell(150), 149);
+  assert.equal(sell(140), 139);
+  assert.equal(sell(135), 129);
+  assert.equal(sell(110), 109);
+  assert.equal(sell(60), 59);
 });
 
 test("struck-through price is 20-30 percent above the base and ends in 9", () => {

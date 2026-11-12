@@ -24,6 +24,10 @@ export const floorToEndNine = (x: number) => Math.max(9, Math.floor((x - 9) / 10
 /** Smallest whole number >= x that ends in 9 (672 -> 679). */
 export const ceilToEndNine = (x: number) => Math.max(9, Math.ceil((x - 9) / 10) * 10 + 9);
 
+/** Base prices at or below this get no step-down: 150 -> 149, 140 -> 139, 135 -> 129. */
+const CHEAP_LIMIT = 150;
+const sellFrom = (base: number, stepDown: number) => floorToEndNine(base <= CHEAP_LIMIT ? base : base - stepDown);
+
 const roundUp = (value: number, step: number) => (step > 1 ? Math.ceil(value / step) * step : Math.ceil(value));
 
 export function applyRule(cost: number, rule: PricingRule): number {
@@ -43,7 +47,7 @@ export interface Pricing {
 
 /**
  * Base price: an active pricing rule on our cost, else the supplier's reselling price, else a fallback markup on cost.
- * Selling price: base minus stepDown, rounded down to end in 9.
+ * Selling price: base minus stepDown, rounded down to end in 9 (no stepDown when base <= 150).
  * Struck-through price: base plus 20-30 percent (fixed per product), rounded up to end in 9.
  */
 export function computePricing(
@@ -59,11 +63,11 @@ export function computePricing(
   else if (hasCost) base = applyRule(cost, FALLBACK_RULE);
   if (base === null) return { sellingPrice: null, compareAtPrice: null, fixedBelowCost: false };
 
-  let selling = floorToEndNine(base - policy.stepDown);
+  let selling = sellFrom(base, policy.stepDown);
   let fixedBelowCost = false;
   if (hasCost && selling <= cost) {
     base = applyRule(cost, FALLBACK_RULE);
-    selling = floorToEndNine(base - policy.stepDown);
+    selling = sellFrom(base, policy.stepDown);
     fixedBelowCost = true;
   }
 

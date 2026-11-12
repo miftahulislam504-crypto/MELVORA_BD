@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { absoluteUrl, breadcrumbJsonLd, productJsonLd, websiteJsonLd } from "./seo";
+import { absoluteUrl, breadcrumbJsonLd, organizationJsonLd, productJsonLd, transitDays, websiteJsonLd } from "./seo";
 
 test("absoluteUrl keeps absolute urls and resolves paths", () => {
   assert.equal(absoluteUrl("https://cdn.example.com/a.webp"), "https://cdn.example.com/a.webp");
@@ -32,4 +32,27 @@ test("breadcrumb and website structured data", () => {
   assert.equal(crumbs.itemListElement[1].position, 2);
   const site = websiteJsonLd();
   assert.ok(site.potentialAction.target.endsWith("/search?q={search_term_string}"));
+});
+
+test("productJsonLd carries brand, shipping and return policy on the offer", () => {
+  const ld = productJsonLd({ name: "Shirt", slug: "shirt", productCode: null, descriptionHtml: null, images: [], price: 549, inStock: true }) as Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
+  assert.equal(ld.brand["@type"], "Brand");
+  assert.equal(ld.offers.shippingDetails.length, 2);
+  assert.equal(ld.offers.shippingDetails[0].shippingRate.currency, "BDT");
+  assert.equal(ld.offers.shippingDetails[0].shippingDestination.addressCountry, "BD");
+  assert.equal(ld.offers.hasMerchantReturnPolicy.applicableCountry, "BD");
+  assert.ok(ld.offers.hasMerchantReturnPolicy.merchantReturnLink.endsWith("/returns"));
+});
+
+test("transitDays reads a range and ignores text without one", () => {
+  assert.deepEqual(transitDays("2 to 4 working days"), { min: 2, max: 4 });
+  assert.deepEqual(transitDays("3-7 days"), { min: 3, max: 7 });
+  assert.equal(transitDays("a few days"), null);
+  assert.equal(transitDays("5 to 2 days"), null);
+});
+
+test("organizationJsonLd names the shop and has a logo", () => {
+  const org = organizationJsonLd() as Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
+  assert.equal(org["@type"], "Organization");
+  assert.ok(org.logo.endsWith("/brand/logo.svg"));
 });

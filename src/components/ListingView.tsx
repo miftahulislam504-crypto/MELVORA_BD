@@ -13,13 +13,15 @@ interface ListingViewProps {
   query: ListingQuery;
   title: string;
   intro?: string;
+  /** Longer text shown under the product list on page 1 (own wording for search engines). Hidden while searching or filtering. */
+  about?: string;
   crumbs: Crumb[];
   /** Set on /category/[slug]. Overrides the category in the URL. */
   fixedCategory?: Category;
 }
 
 /** The product list shared by /shop, /category/[slug] and /search. */
-export default async function ListingView({ basePath, query, title, intro, crumbs, fixedCategory }: ListingViewProps) {
+export default async function ListingView({ basePath, query, title, intro, about, crumbs, fixedCategory }: ListingViewProps) {
   const categories = await getCategories();
   const category = fixedCategory ?? categories.find((c) => c.slug === query.category) ?? null;
   const isFixed = Boolean(fixedCategory);
@@ -68,6 +70,13 @@ export default async function ListingView({ basePath, query, title, intro, crumb
           </>
         )}
       </div>
+
+      {about && !filtered && query.page === 1 && (
+        <section className="mt-10 max-w-3xl border-t border-line pt-6">
+          <h2 className="text-base font-bold text-ink">About {title}</h2>
+          <p className="mt-2 text-sm leading-6 text-muted">{about}</p>
+        </section>
+      )}
     </div>
   );
 }

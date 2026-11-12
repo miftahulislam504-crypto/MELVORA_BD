@@ -14,7 +14,7 @@ import JsonLd from "@/components/JsonLd";
 import { pageWidth } from "@/components/ui";
 import { getCategories, getHomeShelves, HOME_MORE_SIZE, HOME_SHELF_SIZE } from "@/lib/catalog";
 import { getHomeData } from "@/lib/home";
-import { websiteJsonLd } from "@/lib/seo";
+import { organizationJsonLd, websiteJsonLd } from "@/lib/seo";
 
 export const dynamic = "force-dynamic";
 
@@ -34,6 +34,7 @@ export default async function Home() {
   return (
     <div className="bg-gradient-to-b from-white via-brand-50/30 to-white">
       <JsonLd data={websiteJsonLd()} />
+      <JsonLd data={organizationJsonLd()} />
 
       <HeroSlider banners={banners} />
 

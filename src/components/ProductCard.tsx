@@ -18,7 +18,7 @@ export default function ProductCard({ product, priority = false, sizes = DEFAULT
           {product.thumbnail_url ? (
             <Image
               src={product.thumbnail_url}
-              alt=""
+              alt={product.name}
               fill
               sizes={sizes}
               priority={priority}

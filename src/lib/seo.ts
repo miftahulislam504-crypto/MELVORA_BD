@@ -1,5 +1,7 @@
 import { siteConfig } from "./config";
 import { stripTags, truncate } from "./format";
+import { policyConfig } from "./policies";
+import { shippingConfig } from "./shipping";
 
 export function absoluteUrl(path: string): string {
   if (/^https?:\/\//i.test(path)) return path;
@@ -34,6 +36,63 @@ export function breadcrumbJsonLd(items: { name: string; path: string }[]) {
   };
 }
 
+/** schema.org Organization for the home page: name, logo and whichever contact details are filled in config/policies.json. */
+export function organizationJsonLd() {
+  const { phone, email, facebookUrl } = policyConfig.contact;
+  return {
+    "@context": "https://schema.org",
+    "@type": "Organization",
+    name: siteConfig.name,
+    url: absoluteUrl("/"),
+    logo: absoluteUrl(siteConfig.logo),
+    ...(facebookUrl ? { sameAs: [facebookUrl] } : {}),
+    ...(phone || email
+      ? {
+          contactPoint: {
+            "@type": "ContactPoint",
+            contactType: "customer service",
+            areaServed: "BD",
+            availableLanguage: ["en", "bn"],
+            ...(phone ? { telephone: phone } : {}),
+            ...(email ? { email } : {}),
+          },
+        }
+      : {}),
+  };
+}
+
+/** "2 to 4 working days" -> { min: 2, max: 4 }. null when the text has no range, so the delivery time is simply left out. */
+export function transitDays(textValue: string): { min: number; max: number } | null {
+  const m = /(\d+)\s*(?:to|-|\u2013)\s*(\d+)/i.exec(textValue);
+  if (!m) return null;
+  const min = Number(m[1]);
+  const max = Number(m[2]);
+  return min >= 0 && max >= min ? { min, max } : null;
+}
+
+function shippingDetails() {
+  const build = (fee: number, region: { addressCountry: string; addressRegion?: string[] }, days: { min: number; max: number } | null) => ({
+    "@type": "OfferShippingDetails",
+    shippingRate: { "@type": "MonetaryAmount", value: fee, currency: siteConfig.currency },
+    shippingDestination: { "@type": "DefinedRegion", ...region },
+    ...(days ? { deliveryTime: { "@type": "ShippingDeliveryTime", transitTime: { "@type": "QuantitativeValue", minValue: days.min, maxValue: days.max, unitCode: "DAY" } } } : {}),
+  });
+  return [
+    build(shippingConfig.insideDhakaFee, { addressCountry: "BD", addressRegion: shippingConfig.insideDhakaDistricts }, transitDays(policyConfig.delivery.insideDhaka)),
+    build(shippingConfig.outsideDhakaFee, { addressCountry: "BD" }, transitDays(policyConfig.delivery.outsideDhaka)),
+  ];
+}
+
+function returnPolicy() {
+  return {
+    "@type": "MerchantReturnPolicy",
+    applicableCountry: "BD",
+    returnPolicyCategory: "https://schema.org/MerchantReturnFiniteReturnWindow",
+    merchantReturnDays: policyConfig.returns.windowDays,
+    merchantReturnLink: absoluteUrl("/returns"),
+  };
+}
+
 export interface ProductLdInput {
   name: string;
   slug: string;
@@ -54,6 +113,7 @@ export function productJsonLd(p: ProductLdInput) {
     ...(description ? { description } : {}),
     ...(p.images.length ? { image: p.images.map(absoluteUrl) } : {}),
     ...(p.productCode ? { sku: p.productCode } : {}),
+    brand: { "@type": "Brand", name: siteConfig.name },
     ...(p.price !== null
       ? {
           offers: {
@@ -63,6 +123,8 @@ export function productJsonLd(p: ProductLdInput) {
             price: String(p.price),
             itemCondition: "https://schema.org/NewCondition",
             availability: p.inStock ? "https://schema.org/InStock" : "https://schema.org/OutOfStock",
+            shippingDetails: shippingDetails(),
+            hasMerchantReturnPolicy: returnPolicy(),
           },
         }
       : {}),

@@ -1,0 +1,65 @@
+name: Product content
+
+# Writes the shop's own English title and English + Bengali description for products that have none (or whose supplier text changed).
+# Scheduled every 4 hours, up to 30 products per run; when nothing is left to write the run ends in a few seconds.
+# Needs migration 0012_seo_content.sql and at least one AI key (Gemini is the only provider that also looks at the product photo).
+# By hand: Actions > "Product content" > Run workflow. Mode "dry-run" saves nothing and shows the texts on the Summary page,
+# so you can read some before the scheduled runs start.
+on:
+  schedule:
+    - cron: "20 */4 * * *"
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "dry-run: nothing is saved, texts are shown on the Summary page. write: save to the database."
+        type: choice
+        options: [dry-run, write]
+        default: dry-run
+      limit:
+        description: "How many products (1 to 200)"
+        type: string
+        default: "10"
+      product:
+        description: "Optional product code or address name to write one product (even if it already has content)"
+        type: string
+        required: false
+      retry_failed:
+        description: "Try products that failed three times again"
+        type: boolean
+        default: false
+
+concurrency:
+  group: product-content
+  cancel-in-progress: false
+
+jobs:
+  write:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Write product content
+        env:
+          MODE: ${{ github.event_name == 'workflow_dispatch' && inputs.mode || 'write' }}
+          LIMIT: ${{ inputs.limit }}
+          PRODUCT: ${{ inputs.product }}
+          RETRY_FAILED: ${{ inputs.retry_failed }}
+          NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_AI_TOKEN: ${{ secrets.CLOUDFLARE_AI_TOKEN }}
+        run: |
+          args=()
+          if [ "$MODE" = "dry-run" ]; then args+=(--dry-run); fi
+          if [ -n "$LIMIT" ]; then args+=("--limit=$LIMIT"); fi
+          if [ -n "$PRODUCT" ]; then args+=("--product=$PRODUCT"); fi
+          if [ "$RETRY_FAILED" = "true" ]; then args+=(--retry-failed); fi
+          npm run seo:content -- "${args[@]}"

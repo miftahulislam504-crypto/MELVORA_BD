@@ -94,6 +94,13 @@
     border-color: var(--color-ink);
   }
   .btn-outline:hover { background: var(--color-ink); color: #fff; }
+  .btn-outline-brand {
+    background: #fff;
+    color: var(--color-brand-700);
+    border-color: var(--color-brand-700);
+    border-width: 2px;
+  }
+  .btn-outline-brand:hover { background: var(--color-brand-50); }
 }
 
 /* Storefront additions (Phase 2) */

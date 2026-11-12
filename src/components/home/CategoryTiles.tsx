@@ -40,14 +40,16 @@ export default function CategoryTiles({ categories }: { categories: Category[] }
         listClass="-mx-4 flex snap-x gap-2.5 overflow-x-auto px-4 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:-mx-6 sm:px-6 md:mx-0 md:gap-3 md:px-0"
       >
         {categories.map((category) => (
-          <li key={category.id} className="w-[4.75rem] shrink-0 snap-start sm:w-[5.5rem] md:w-[calc((100%-3.75rem)/6)]">
+          <li key={category.id} className="shrink-0 snap-start md:w-[calc((100%-3.75rem)/6)]">
             <Link
               href={`/category/${category.slug}`}
-              className="flex h-full flex-col items-center gap-1.5 rounded-card border border-brand-100/70 bg-gradient-to-b from-brand-50 to-brand-50/60 px-1.5 py-2.5 text-center text-brand-700 transition-colors hover:border-brand-700 md:gap-1.5 md:px-3 md:py-3"
+              aria-label={category.name}
+              title={category.name}
+              className="flex h-14 w-14 items-center justify-center rounded-card border border-brand-100/70 bg-gradient-to-b from-brand-50 to-brand-50/60 text-brand-700 transition-colors hover:border-brand-700 sm:h-16 sm:w-16 md:h-full md:w-full md:flex-col md:gap-2 md:px-3 md:py-4"
             >
-              <CategoryIcon category={category} size={28} />
-              <span className="text-[11px] font-semibold leading-tight text-ink md:text-[13px]">{category.name}</span>
-              {category.productCount !== null && <span className="text-[10px] leading-none text-muted md:text-[11px]">{productCountLabel(category.productCount)}</span>}
+              <CategoryIcon category={category} size={30} />
+              <span className="hidden text-sm font-semibold leading-tight text-ink md:block md:text-center">{category.name}</span>
+              {category.productCount !== null && <span className="hidden text-xs leading-none text-muted md:block">{productCountLabel(category.productCount)}</span>}
             </Link>
           </li>
         ))}

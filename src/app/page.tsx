@@ -49,14 +49,14 @@ export default async function Home() {
           </section>
         )}
 
-        <OfferBanner offer={content.offer} />
-
         {newest.length > 0 && (
           <section aria-labelledby="new-heading">
             <HomeHeading id="new-heading" title="New Arrivals" subtitle="Fresh picks, just added" href="/shop" linkLabel="View All" desktopLinkLabel="View all products" icon={<SparklesIcon width={22} height={22} className="text-brand-600" />} />
             <ProductRail products={newest} label="new arrivals" />
           </section>
         )}
+
+        <OfferBanner offer={content.offer} />
 
         <FlashDeals flash={content.flash} products={flash} />
 
@@ -67,14 +67,14 @@ export default async function Home() {
           </section>
         )}
 
-        {content.why.enabled && <WhyChoose title={content.why.title} items={content.why.items} />}
-
         {more.length > 0 && (
           <section aria-labelledby="all-heading">
             <HomeHeading id="all-heading" title="All Products" subtitle="Browse everything in the shop" />
             <InfiniteProducts initial={more} startOffset={HOME_SHELF_SIZE + more.length} initialHasMore={more.length === HOME_MORE_SIZE} />
           </section>
         )}
+
+        {content.why.enabled && <WhyChoose title={content.why.title} items={content.why.items} />}
 
         {!hasProducts &&
           (failed ? (

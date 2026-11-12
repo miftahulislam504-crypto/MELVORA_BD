@@ -57,7 +57,7 @@ export default function InfiniteProducts({ initial, startOffset, initialHasMore 
     const el = sentinel.current;
     if (!el || !hasMore || status !== "idle" || typeof IntersectionObserver === "undefined") return;
     // Start loading while the last row is still about two screens away, so the next products are usually there before the reader arrives.
-    const observer = new IntersectionObserver((entries) => entries.some((e) => e.isIntersecting) && void loadMore(), { rootMargin: "0px 0px 900px 0px" });
+    const observer = new IntersectionObserver((entries) => entries.some((e) => e.isIntersecting) && void loadMore(), { rootMargin: "0px 0px 300px 0px" });
     observer.observe(el);
     return () => observer.disconnect();
   }, [hasMore, status, loadMore, items.length]);

@@ -1,7 +1,7 @@
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { ADMIN_LIST_SELECT, ADMIN_ORDER_SELECT, ORDER_PAGE_SIZE, statusesFor, toAdminListItem, toAdminOrder, VARIANT_SELECT, variantIdsOf, type AdminListItem, type AdminOrder, type OrderListQuery } from "./admin-orders";
-import { PRODUCT_PAGE_SIZE, PRODUCT_SELECT, toAdminProduct, type AdminProduct, type ProductListQuery } from "./admin-products";
+import { isMissingColumnError, PRODUCT_PAGE_SIZE, PRODUCT_SELECT, PRODUCT_SELECT_BASIC, toAdminProduct, type AdminProduct, type ProductListQuery } from "./admin-products";
 import { parseDelayed, parseStats, parseSyncRuns, parseUnavailable, rangeBounds, type DashboardData, type RangeKey } from "./admin-stats";
 import { normalizeOrderNo } from "./order-view";
 import { DEFAULT_OPS, parseOpsSettings, toStoredOps, type OpsSettings } from "./ops-settings";
@@ -88,16 +88,26 @@ export async function getDashboard(db: Db, range: RangeKey, now = new Date()): P
 
 export async function listProducts(db: Db, query: ProductListQuery): Promise<{ items: AdminProduct[]; total: number; page: number; pageSize: number }> {
   const from = (query.page - 1) * PRODUCT_PAGE_SIZE;
-  let request = db.from("products").select(PRODUCT_SELECT, { count: "exact" }).eq("is_discontinued", false).order("updated_at", { ascending: false }).range(from, from + PRODUCT_PAGE_SIZE - 1);
-  switch (query.filter) {
-    case "visible": request = request.eq("is_visible", true); break;
-    case "hidden": request = request.eq("is_visible", false); break;
-    case "auto_hidden": request = request.eq("hidden_reason", "auto_out_of_stock"); break;
-    case "out_of_stock": request = request.eq("in_stock", false); break;
-    case "featured": request = request.eq("is_featured", true); break;
+  const run = (columns: string) => {
+    let request = db.from("products").select(columns, { count: "exact" }).eq("is_discontinued", false).order("updated_at", { ascending: false }).range(from, from + PRODUCT_PAGE_SIZE - 1);
+    switch (query.filter) {
+      case "visible": request = request.eq("is_visible", true); break;
+      case "hidden": request = request.eq("is_visible", false); break;
+      case "auto_hidden": request = request.eq("hidden_reason", "auto_out_of_stock"); break;
+      case "out_of_stock": request = request.eq("in_stock", false); break;
+      case "featured": request = request.eq("is_featured", true); break;
+      case "flash": request = request.eq("is_flash_deal", true); break;
+      case "best": request = request.eq("is_best_seller", true); break;
+    }
+    if (query.q) request = request.or(`name.ilike.%${query.q}%,product_code.ilike.%${query.q}%`);
+    return request;
+  };
+  let { data, error, count } = await run(PRODUCT_SELECT);
+  // Before migration 0011 the new columns do not exist: show the list as it was (the filters "flash" and "best" are empty then).
+  if (error && isMissingColumnError(error)) {
+    if (query.filter === "flash" || query.filter === "best") return { items: [], total: 0, page: query.page, pageSize: PRODUCT_PAGE_SIZE };
+    ({ data, error, count } = await run(PRODUCT_SELECT_BASIC));
   }
-  if (query.q) request = request.or(`name.ilike.%${query.q}%,product_code.ilike.%${query.q}%`);
-  const { data, error, count } = await request;
   if (error) throw new Error(`products: ${error.message}`);
   const items = ((data ?? []) as unknown[]).map(toAdminProduct).filter((p): p is AdminProduct => p !== null);
   return { items, total: count ?? items.length, page: query.page, pageSize: PRODUCT_PAGE_SIZE };

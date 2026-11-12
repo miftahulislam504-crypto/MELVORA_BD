@@ -13,7 +13,7 @@ export default function Price({ selling, compareAt, size = "sm" }: PriceProps) {
   const big = size === "lg";
   return (
     <p className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
-      <span className={big ? "font-display text-3xl font-extrabold text-ink" : "font-display text-base font-bold text-ink"}>{formatPrice(selling)}</span>
+      <span className={big ? "font-display text-3xl font-extrabold text-ink" : "font-display text-lg font-extrabold leading-none text-ink"}>{formatPrice(selling)}</span>
       {percent !== null && (
         <>
           <s className={big ? "text-lg text-muted" : "text-sm text-muted"} aria-label={`Regular price ${formatPrice(compareAt)}`}>

@@ -42,6 +42,8 @@ export default async function Footer() {
             <li>Cash on delivery</li>
             <li>Delivery across Bangladesh</li>
             <li><Link href="/track" className="hover:text-ink">Track your order</Link></li>
+            <li><Link href="/deals" className="hover:text-ink">Deals</Link></li>
+            <li><Link href="/wishlist" className="hover:text-ink">Wishlist</Link></li>
             <li><Link href="/cart" className="hover:text-ink">Cart</Link></li>
             <li><Link href="/account" className="hover:text-ink">My account</Link></li>
           </ul>
@@ -49,6 +51,8 @@ export default async function Footer() {
         <div>
           <p className="text-sm font-semibold text-ink">Help &amp; policies</p>
           <ul className="mt-3 space-y-2 text-sm text-muted">
+            <li><Link href="/about" className="hover:text-ink">About us</Link></li>
+            <li><Link href="/contact" className="hover:text-ink">Contact us</Link></li>
             {POLICY_PAGES.map((page) => (
               <li key={page.href}><Link href={page.href} className="hover:text-ink">{page.label}</Link></li>
             ))}

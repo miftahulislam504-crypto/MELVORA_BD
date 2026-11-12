@@ -34,3 +34,11 @@ test("hiding a product by hand is remembered as manual; showing clears it", () =
   assert.deepEqual(validateProductPatch({ isFeatured: true }), { ok: true, update: { is_featured: true } });
   for (const bad of [{}, { isVisible: "yes" }, { isFeatured: 1 }, null, "x"]) assert.ok(!validateProductPatch(bad).ok);
 });
+
+test("validateProductPatch: flash deal, best seller and rating", () => {
+  assert.deepEqual(validateProductPatch({ isFlashDeal: true }), { ok: true, update: { is_flash_deal: true } });
+  assert.deepEqual(validateProductPatch({ isBestSeller: false }), { ok: true, update: { is_best_seller: false } });
+  assert.deepEqual(validateProductPatch({ ratingAvg: 4.76, ratingCount: 120 }), { ok: true, update: { rating_avg: 4.8, rating_count: 120 } });
+  assert.deepEqual(validateProductPatch({ ratingAvg: null, ratingCount: null }), { ok: true, update: { rating_avg: null, rating_count: null } });
+  for (const bad of [{ isFlashDeal: "yes" }, { ratingAvg: 6, ratingCount: 1 }, { ratingAvg: 4 }, { ratingAvg: 4, ratingCount: 1.5 }, { ratingAvg: 4, ratingCount: -1 }, { ratingCount: 5 }]) assert.ok(!validateProductPatch(bad).ok, JSON.stringify(bad));
+});

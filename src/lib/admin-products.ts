@@ -9,6 +9,8 @@ export const PRODUCT_FILTERS = [
   { key: "auto_hidden", label: "Auto-hidden" },
   { key: "out_of_stock", label: "Out of stock" },
   { key: "featured", label: "Featured" },
+  { key: "flash", label: "Flash deals" },
+  { key: "best", label: "Best sellers" },
 ] as const;
 
 export type ProductFilterKey = (typeof PRODUCT_FILTERS)[number]["key"];
@@ -47,12 +49,22 @@ export interface AdminProduct {
   isVisible: boolean;
   isFeatured: boolean;
   isDiscontinued: boolean;
+  /** Homepage flags and rating (migration 0011). Missing columns read as off / not set. */
+  isFlashDeal: boolean;
+  isBestSeller: boolean;
+  ratingAvg: number | null;
+  ratingCount: number | null;
   hiddenReason: "manual" | "auto_out_of_stock" | null;
   outOfStockSince: string | null;
   lastSyncedAt: string | null;
 }
 
-export const PRODUCT_SELECT = "id, slug, name, product_code, thumbnail_url, cost_price, selling_price, in_stock, is_visible, is_featured, is_discontinued, hidden_reason, out_of_stock_since, last_synced_at";
+/** What the admin list reads before migration 0011 has been run. */
+export const PRODUCT_SELECT_BASIC: string = "id, slug, name, product_code, thumbnail_url, cost_price, selling_price, in_stock, is_visible, is_featured, is_discontinued, hidden_reason, out_of_stock_since, last_synced_at";
+export const PRODUCT_SELECT: string = `${PRODUCT_SELECT_BASIC}, rating_avg, rating_count, is_flash_deal, is_best_seller`;
+
+/** The database says a column is missing: migration 0011 has not been run yet. */
+export const isMissingColumnError = (error: { code?: string; message?: string } | null): boolean => Boolean(error && (error.code === "42703" || /column .* does not exist/i.test(error.message ?? "")));
 
 const rec = (v: unknown): Record<string, unknown> => (typeof v === "object" && v !== null && !Array.isArray(v) ? (v as Record<string, unknown>) : {});
 const money = (v: unknown): number | null => (v === null || v === undefined || v === "" || !Number.isFinite(Number(v)) ? null : Number(v));
@@ -73,6 +85,10 @@ export function toAdminProduct(raw: unknown): AdminProduct | null {
     isVisible: r.is_visible === true,
     isFeatured: r.is_featured === true,
     isDiscontinued: r.is_discontinued === true,
+    isFlashDeal: r.is_flash_deal === true,
+    isBestSeller: r.is_best_seller === true,
+    ratingAvg: money(r.rating_avg),
+    ratingCount: money(r.rating_count),
     hiddenReason: r.hidden_reason === "manual" || r.hidden_reason === "auto_out_of_stock" ? r.hidden_reason : null,
     outOfStockSince: str(r.out_of_stock_since),
     lastSyncedAt: str(r.last_synced_at),
@@ -91,6 +107,27 @@ export function validateProductPatch(raw: unknown): { ok: true; update: Record<s
   if ("isFeatured" in r) {
     if (typeof r.isFeatured !== "boolean") return { ok: false, message: "isFeatured must be true or false." };
     update.is_featured = r.isFeatured;
+  }
+  for (const [key, column] of [["isFlashDeal", "is_flash_deal"], ["isBestSeller", "is_best_seller"]] as const) {
+    if (key in r) {
+      if (typeof r[key] !== "boolean") return { ok: false, message: `${key} must be true or false.` };
+      update[column] = r[key];
+    }
+  }
+  // Rating: the shop shows it only when both numbers are set, so they are saved together (or cleared together).
+  if ("ratingAvg" in r || "ratingCount" in r) {
+    const clear = (v: unknown) => v === null || v === "";
+    if (clear(r.ratingAvg) && clear(r.ratingCount)) {
+      update.rating_avg = null;
+      update.rating_count = null;
+    } else {
+      const avg = typeof r.ratingAvg === "number" ? Math.round(r.ratingAvg * 10) / 10 : Number.NaN;
+      const count = typeof r.ratingCount === "number" ? r.ratingCount : Number.NaN;
+      if (!(avg >= 0 && avg <= 5)) return { ok: false, message: "The rating must be a number from 0 to 5." };
+      if (!Number.isInteger(count) || count < 0 || count > 10_000_000) return { ok: false, message: "The number of ratings must be a whole number from 0 to 10,000,000." };
+      update.rating_avg = avg;
+      update.rating_count = count;
+    }
   }
   return Object.keys(update).length > 0 ? { ok: true, update } : { ok: false, message: "Nothing to change." };
 }

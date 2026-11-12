@@ -1,98 +1,89 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import EmptyState from "@/components/EmptyState";
-import { ArrowRightIcon, CashIcon, TruckIcon } from "@/components/icons";
+import BenefitsStrip from "@/components/home/BenefitsStrip";
+import CategoryTiles from "@/components/home/CategoryTiles";
+import FlashDeals from "@/components/home/FlashDeals";
+import HeroSlider from "@/components/home/HeroSlider";
+import HomeHeading from "@/components/home/HomeHeading";
+import OfferBanner from "@/components/home/OfferBanner";
+import ProductRail from "@/components/home/ProductRail";
+import WhyChoose from "@/components/home/WhyChoose";
+import { ArrowRightIcon, FlameIcon, SparklesIcon, StarIcon } from "@/components/icons";
 import JsonLd from "@/components/JsonLd";
-import ProductGrid from "@/components/ProductGrid";
-import SectionHeading from "@/components/SectionHeading";
+import ProductCard from "@/components/ProductCard";
 import { pageWidth } from "@/components/ui";
-import { getCategories, getHomeProducts } from "@/lib/catalog";
-import { siteConfig } from "@/lib/config";
+import { getCategories, getHomeShelves } from "@/lib/catalog";
+import { getHomeData } from "@/lib/home";
 import { websiteJsonLd } from "@/lib/seo";
 
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = { alternates: { canonical: "/" } };
 
-const trustPoints = [
-  { icon: CashIcon, title: "Cash on delivery", text: "Pay when your order arrives." },
-  { icon: TruckIcon, title: "Delivery across Bangladesh", text: "We ship to every district." },
-];
-
+/**
+ * The home page, top to bottom: slider, shopping benefits, shop by category, trending, special offer, new arrivals,
+ * flash deals, best sellers, all products, why choose us (the announcement bar, header and footer come from the layout).
+ * Text, slider pictures and the offer come from Admin > Homepage; trending, flash deals, best sellers and ratings come from the products.
+ * A section with nothing to show is left out.
+ */
 export default async function Home() {
-  const [categories, { featured, newest, failed }] = await Promise.all([getCategories(), getHomeProducts()]);
-  const hasProducts = featured.length + newest.length > 0;
+  const [categories, shelves, { content, banners }] = await Promise.all([getCategories(), getHomeShelves(), getHomeData()]);
+  const { trending, newest, flash, best, more, failed } = shelves;
+  const hasProducts = trending.length + newest.length + more.length > 0;
 
   return (
-    <>
+    <div className="bg-gradient-to-b from-white via-brand-50/30 to-white">
       <JsonLd data={websiteJsonLd()} />
 
-      <section className="bg-brand-700 text-white">
-        <div className={`${pageWidth} py-12 sm:py-16 lg:py-20`}>
-          <h1 className="max-w-2xl text-4xl font-extrabold leading-tight sm:text-5xl">Everyday style, delivered to your door.</h1>
-          <p className="mt-4 max-w-xl text-base text-brand-100 sm:text-lg">{siteConfig.tagline}</p>
-          <div className="mt-8 flex flex-col gap-3 sm:flex-row">
-            <Link href="/shop" className="btn btn-light">
-              Shop now <ArrowRightIcon width={18} height={18} />
-            </Link>
-            {categories.length > 0 && (
-              <a href="#categories" className="btn border-white/40 text-white hover:bg-white/10">Browse categories</a>
-            )}
-          </div>
-        </div>
-      </section>
+      <HeroSlider banners={banners} />
 
-      <section aria-label="Why shop with us" className="border-b border-line bg-white">
-        <ul className={`${pageWidth} grid gap-4 py-5 sm:grid-cols-2`}>
-          {trustPoints.map(({ icon: Icon, title, text }) => (
-            <li key={title} className="flex items-center gap-3">
-              <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-brand-50 text-brand-700">
-                <Icon />
-              </span>
-              <span>
-                <span className="block text-sm font-semibold text-ink">{title}</span>
-                <span className="block text-sm text-muted">{text}</span>
-              </span>
-            </li>
-          ))}
-        </ul>
-      </section>
+      <div className={`${pageWidth} space-y-8 py-6 md:space-y-10 md:py-8`}>
+        {content.benefits.enabled && <BenefitsStrip items={content.benefits.items} />}
 
-      <div className={`${pageWidth} space-y-12 py-10`}>
-        {categories.length > 0 && (
-          <section id="categories" aria-labelledby="cat-heading" className="scroll-mt-24">
-            <SectionHeading title="Shop by category" />
-            <h2 id="cat-heading" className="sr-only">Categories</h2>
-            <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
-              {categories.map((category) => (
-                <li key={category.id}>
-                  <Link
-                    href={`/category/${category.slug}`}
-                    className="flex min-h-20 items-center justify-between gap-3 rounded-card border border-line bg-brand-50 px-4 py-3 transition-colors hover:border-brand-700"
-                  >
-                    <span>
-                      <span className="block font-display text-base font-bold text-ink">{category.name}</span>
-                      {category.productCount !== null && <span className="block text-xs text-muted">{category.productCount} products</span>}
-                    </span>
-                    <ArrowRightIcon className="shrink-0 text-brand-700" width={18} height={18} />
-                  </Link>
+        <CategoryTiles categories={categories} />
+
+        {trending.length > 0 && (
+          <section aria-labelledby="trending-heading">
+            <HomeHeading id="trending-heading" title="Trending Products" subtitle="Best picks for you" href="/shop" linkLabel="View All" desktopLinkLabel="View all products" icon={<FlameIcon width={22} height={22} className="text-orange-500" />} />
+            <ProductRail products={trending} label="trending products" eagerCount={4} />
+          </section>
+        )}
+
+        <OfferBanner offer={content.offer} />
+
+        {newest.length > 0 && (
+          <section aria-labelledby="new-heading">
+            <HomeHeading id="new-heading" title="New Arrivals" subtitle="Fresh picks, just added" href="/shop" linkLabel="View All" desktopLinkLabel="View all products" icon={<SparklesIcon width={22} height={22} className="text-brand-600" />} />
+            <ProductRail products={newest} label="new arrivals" />
+          </section>
+        )}
+
+        <FlashDeals flash={content.flash} products={flash} />
+
+        {best.length > 0 && (
+          <section aria-labelledby="best-heading">
+            <HomeHeading id="best-heading" title="Best Sellers" subtitle="Our most ordered products" href="/shop" linkLabel="View All" desktopLinkLabel="View all products" icon={<StarIcon width={22} height={22} className="text-amber-500" />} />
+            <ProductRail products={best} label="best sellers" />
+          </section>
+        )}
+
+        {more.length > 0 && (
+          <section aria-labelledby="all-heading">
+            <HomeHeading id="all-heading" title="All Products" subtitle="Browse everything in the shop" />
+            <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:gap-4 lg:grid-cols-5">
+              {more.map((product) => (
+                <li key={product.id}>
+                  <ProductCard product={product} />
                 </li>
               ))}
             </ul>
-          </section>
-        )}
-
-        {featured.length > 0 && (
-          <section aria-label="Featured products">
-            <SectionHeading title="Featured" href="/shop" />
-            <ProductGrid products={featured} />
-          </section>
-        )}
-
-        {newest.length > 0 && (
-          <section aria-label="New arrivals">
-            <SectionHeading title="New arrivals" href="/shop" />
-            <ProductGrid products={newest} />
+            <p className="mt-6 text-center">
+              <Link href="/shop" className="btn btn-primary min-h-12 rounded-full px-8">
+                Browse all products
+                <ArrowRightIcon width={18} height={18} />
+              </Link>
+            </p>
           </section>
         )}
 
@@ -102,7 +93,9 @@ export default async function Home() {
           ) : (
             <EmptyState title="Products are on the way" text="We are getting the catalogue ready. Please check back soon." />
           ))}
+
+        {content.why.enabled && <WhyChoose title={content.why.title} items={content.why.items} />}
       </div>
-    </>
+    </div>
   );
 }

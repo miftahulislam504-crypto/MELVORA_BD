@@ -31,6 +31,14 @@ export interface ProductSummary {
   in_stock: boolean;
   is_featured: boolean;
   created_at: string;
+  /**
+   * Only present when migration 0011 (homepage) has been run. Rating is shown only when both numbers are set by an admin.
+   */
+  rating_avg?: number | null;
+  rating_count?: number | null;
+  is_flash_deal?: boolean;
+  is_best_seller?: boolean;
+  discount_percent?: number | null;
 }
 
 export interface ProductDetail extends ProductSummary {
@@ -73,6 +81,20 @@ export interface ListingResult {
 
 const SUMMARY_COLS: string = "id, category_id, name, slug, selling_price, compare_at_price, thumbnail_url, in_stock, is_featured, created_at";
 const DETAIL_COLS: string = `${SUMMARY_COLS}, product_code, description_html, updated_at`;
+/** Card columns: the summary plus what migration 0011 adds (rating, flash deal, best seller, discount). */
+const CARD_COLS: string = `${SUMMARY_COLS}, rating_avg, rating_count, is_flash_deal, is_best_seller, discount_percent`;
+
+type Failure = { code?: string; message: string } | null;
+const isMissingColumn = (error: Failure): boolean => Boolean(error && (error.code === "42703" || /column .* does not exist/i.test(error.message)));
+
+/**
+ * Runs a product query with the card columns. If the database has not had migration 0011 yet (the new columns do not exist),
+ * the same query runs again with the old columns, so an older database keeps working exactly as before.
+ */
+async function withCardColumns<R extends { error: Failure }>(run: (columns: string) => PromiseLike<R>): Promise<R> {
+  const first = await run(CARD_COLS);
+  return isMissingColumn(first.error) ? run(SUMMARY_COLS) : first;
+}
 
 const configured = () => Boolean(process.env.NEXT_PUBLIC_SUPABASE_URL && process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY);
 
@@ -114,23 +136,23 @@ export async function listProducts(f: ListingFilters): Promise<ListingResult> {
   if (!configured()) return empty;
   try {
     const db = getPublicClient();
-    let query = db.from("public_products").select(SUMMARY_COLS, { count: "exact" });
-    if (f.categoryId !== null) query = query.eq("category_id", f.categoryId);
-    if (f.inStock) query = query.eq("in_stock", true);
-    if (f.minPrice !== null) query = query.gte("selling_price", f.minPrice);
-    if (f.maxPrice !== null) query = query.lte("selling_price", f.maxPrice);
-    for (const token of searchTokens(f.q)) {
-      query = query.or(`name.ilike.*${token}*,product_code.ilike.*${token}*`);
-    }
-    // In-stock products always come first, then the chosen order, then id so pages never overlap.
-    query = query.order("in_stock", { ascending: false });
-    if (f.sort === "price-asc") query = query.order("selling_price", { ascending: true, nullsFirst: false });
-    else if (f.sort === "price-desc") query = query.order("selling_price", { ascending: false, nullsFirst: false });
-    else query = query.order("created_at", { ascending: false });
-    query = query.order("id");
-
     const from = (f.page - 1) * PAGE_SIZE;
-    const { data, count, error } = await query.range(from, from + PAGE_SIZE - 1);
+    const { data, count, error } = await withCardColumns((columns) => {
+      let query = db.from("public_products").select(columns, { count: "exact" });
+      if (f.categoryId !== null) query = query.eq("category_id", f.categoryId);
+      if (f.inStock) query = query.eq("in_stock", true);
+      if (f.minPrice !== null) query = query.gte("selling_price", f.minPrice);
+      if (f.maxPrice !== null) query = query.lte("selling_price", f.maxPrice);
+      for (const token of searchTokens(f.q)) {
+        query = query.or(`name.ilike.*${token}*,product_code.ilike.*${token}*`);
+      }
+      // In-stock products always come first, then the chosen order, then id so pages never overlap.
+      query = query.order("in_stock", { ascending: false });
+      if (f.sort === "price-asc") query = query.order("selling_price", { ascending: true, nullsFirst: false });
+      else if (f.sort === "price-desc") query = query.order("selling_price", { ascending: false, nullsFirst: false });
+      else query = query.order("created_at", { ascending: false });
+      return query.order("id").range(from, from + PAGE_SIZE - 1);
+    });
     if (error) {
       if (error.code === "PGRST103") return { ...empty, outOfRange: true };
       report("listProducts", error);
@@ -208,11 +230,13 @@ export async function getProductExtras(product: ProductDetail): Promise<ProductE
   if (!configured()) return extras;
   try {
     const db = getPublicClient();
-    let relatedQuery = db.from("public_products").select(SUMMARY_COLS).neq("id", product.id);
-    if (product.category_id !== null) relatedQuery = relatedQuery.eq("category_id", product.category_id);
     const [variants, related] = await Promise.all([
       db.from("public_product_variants").select("id, option_name, option_value, in_stock").eq("product_id", product.id).order("id"),
-      relatedQuery.order("in_stock", { ascending: false }).order("created_at", { ascending: false }).limit(8),
+      withCardColumns((columns) => {
+        let relatedQuery = db.from("public_products").select(columns).neq("id", product.id);
+        if (product.category_id !== null) relatedQuery = relatedQuery.eq("category_id", product.category_id);
+        return relatedQuery.order("in_stock", { ascending: false }).order("created_at", { ascending: false }).limit(8);
+      }),
     ]);
     if (variants.error) report("variants", variants.error);
     if (related.error) report("related", related.error);
@@ -244,4 +268,92 @@ export async function getSitemapProducts(max = 20_000): Promise<{ slug: string; 
     report("sitemap", error);
   }
   return out;
+}
+
+export interface HomeShelves {
+  /** Featured products (Admin > Products > Feature). */
+  trending: ProductSummary[];
+  newest: ProductSummary[];
+  /** Products an admin switched on for flash deals. */
+  flash: ProductSummary[];
+  /** Products an admin pinned as best sellers first, then the most ordered in the last 90 days. */
+  best: ProductSummary[];
+  /** The next products after the new arrivals, for the "All products" section. */
+  more: ProductSummary[];
+  failed: boolean;
+}
+
+const SHELF = 10;
+const MORE = 12;
+
+/** Every product shelf of the home page, read in one go. A shelf that cannot be read is simply empty. */
+export const getHomeShelves = cache(async (): Promise<HomeShelves> => {
+  const empty: HomeShelves = { trending: [], newest: [], flash: [], best: [], more: [], failed: false };
+  if (!configured()) return empty;
+  try {
+    const db = getPublicClient();
+    const [trending, newest, more, flash, pinned, sold] = await Promise.all([
+      withCardColumns((c) => db.from("public_products").select(c).eq("is_featured", true).order("in_stock", { ascending: false }).order("created_at", { ascending: false }).limit(SHELF)),
+      withCardColumns((c) => db.from("public_products").select(c).order("in_stock", { ascending: false }).order("created_at", { ascending: false }).range(0, SHELF - 1)),
+      withCardColumns((c) => db.from("public_products").select(c).order("in_stock", { ascending: false }).order("created_at", { ascending: false }).range(SHELF, SHELF + MORE - 1)),
+      db.from("public_products").select(CARD_COLS).eq("is_flash_deal", true).order("in_stock", { ascending: false }).order("created_at", { ascending: false }).limit(SHELF),
+      db.from("public_products").select(CARD_COLS).eq("is_best_seller", true).order("in_stock", { ascending: false }).order("created_at", { ascending: false }).limit(SHELF),
+      db.from("public_best_sellers").select("product_id, units_sold").order("units_sold", { ascending: false }).limit(SHELF),
+    ]);
+    if (trending.error) report("trending", trending.error);
+    if (newest.error) report("newest", newest.error);
+    if (more.error) report("more", more.error);
+    // Flash deals, pinned best sellers and sales counts need migration 0011: before it they are just empty, not an error.
+    const soldRows = sold.error ? [] : ((sold.data ?? []) as unknown as { product_id: string; units_sold: number }[]);
+    const pinnedProducts = pinned.error ? [] : asProducts(pinned.data);
+    const soldIds = soldRows.map((r) => r.product_id).filter((id) => !pinnedProducts.some((p) => p.id === id));
+    let soldProducts: ProductSummary[] = [];
+    if (soldIds.length > 0) {
+      const { data, error } = await withCardColumns((c) => db.from("public_products").select(c).in("id", soldIds));
+      if (error) report("best sellers", error);
+      else {
+        const byId = new Map(asProducts(data).map((p) => [p.id, p]));
+        soldProducts = soldIds.map((id) => byId.get(id)).filter((p): p is ProductSummary => Boolean(p));
+      }
+    }
+    return {
+      trending: asProducts(trending.data),
+      newest: asProducts(newest.data),
+      more: asProducts(more.data),
+      flash: flash.error ? [] : asProducts(flash.data),
+      best: [...pinnedProducts, ...soldProducts].slice(0, SHELF),
+      failed: Boolean(trending.error || newest.error),
+    };
+  } catch (error) {
+    report("home shelves", error);
+    return { ...empty, failed: true };
+  }
+});
+
+/** The Deals page: products with a struck-through price, flash deals first, then the biggest discount. Needs migration 0011. */
+export async function listDeals(page: number): Promise<ListingResult> {
+  const empty: ListingResult = { items: [], total: 0, failed: false, outOfRange: false };
+  if (!configured()) return empty;
+  try {
+    const from = (page - 1) * PAGE_SIZE;
+    const { data, count, error } = await getPublicClient()
+      .from("public_products")
+      .select(CARD_COLS, { count: "exact" })
+      .not("discount_percent", "is", null)
+      .order("in_stock", { ascending: false })
+      .order("is_flash_deal", { ascending: false })
+      .order("discount_percent", { ascending: false })
+      .order("id")
+      .range(from, from + PAGE_SIZE - 1);
+    if (error) {
+      if (error.code === "PGRST103") return { ...empty, outOfRange: true };
+      if (isMissingColumn(error)) return empty;
+      report("deals", error);
+      return { ...empty, failed: true };
+    }
+    return { items: asProducts(data), total: count ?? 0, failed: false, outOfRange: false };
+  } catch (error) {
+    report("deals", error);
+    return { ...empty, failed: true };
+  }
 }

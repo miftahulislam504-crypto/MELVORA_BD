@@ -15,6 +15,33 @@ interface ListReply {
   pageSize: number;
 }
 
+/** Rating shown on the product card. Both numbers are needed; leave both empty to hide the rating. Enter the figures from your real customer reviews. */
+function RatingEditor({ product, busy, onSave }: { product: AdminProduct; busy: boolean; onSave: (avg: number | null, count: number | null) => Promise<boolean> }) {
+  const [avg, setAvg] = useState(product.ratingAvg === null ? "" : String(product.ratingAvg));
+  const [count, setCount] = useState(product.ratingCount === null ? "" : String(product.ratingCount));
+  const [problem, setProblem] = useState<string | null>(null);
+  const input = "h-10 w-24 rounded-control border border-line bg-white px-2 text-sm focus:border-brand-600 focus:outline-none";
+  function save() {
+    if (avg.trim() === "" && count.trim() === "") return void onSave(null, null);
+    const a = Number(avg);
+    const c = Number(count);
+    if (avg.trim() === "" || count.trim() === "" || !(a >= 0 && a <= 5) || !Number.isInteger(c) || c < 0) return setProblem("Enter a rating from 0 to 5 and a whole number of ratings, or clear both.");
+    setProblem(null);
+    void onSave(a, c);
+  }
+  return (
+    <details className="mt-2 text-sm">
+      <summary className="cursor-pointer font-semibold text-brand-700">Rating</summary>
+      <div className="mt-2 flex flex-wrap items-end gap-2">
+        <label className="text-xs text-muted">Average (0-5)<input inputMode="decimal" value={avg} onChange={(e) => setAvg(e.target.value)} className={`${input} mt-1 block`} /></label>
+        <label className="text-xs text-muted">Number of ratings<input inputMode="numeric" value={count} onChange={(e) => setCount(e.target.value)} className={`${input} mt-1 block`} /></label>
+        <button type="button" disabled={busy} onClick={save} className="btn btn-primary min-h-10 px-4 text-sm disabled:opacity-60">Save</button>
+      </div>
+      {problem && <p role="alert" className="mt-1 text-xs text-danger">{problem}</p>}
+    </details>
+  );
+}
+
 export default function AdminProducts({ initialFilter }: { initialFilter: ProductFilterKey }) {
   const [filter, setFilter] = useState<ProductFilterKey>(initialFilter);
   const [typed, setTyped] = useState("");
@@ -30,19 +57,23 @@ export default function AdminProducts({ initialFilter }: { initialFilter: Produc
   const data = state.data;
   const pages = data ? Math.max(1, Math.ceil(data.total / data.pageSize)) : 1;
 
-  async function update(product: AdminProduct, body: { isVisible?: boolean; isFeatured?: boolean }) {
-    if (busyId) return;
+  async function update(product: AdminProduct, body: { isVisible?: boolean; isFeatured?: boolean; isFlashDeal?: boolean; isBestSeller?: boolean; ratingAvg?: number | null; ratingCount?: number | null }) {
+    if (busyId) return false;
     setBusyId(product.id);
     setError(null);
     try {
       const { status, data: reply } = await adminFetch<{ product?: AdminProduct }>(`/api/admin/products/${product.id}`, { method: "PATCH", body });
-      if (status === 200 && reply?.ok && reply.product) setChanged((c) => ({ ...c, [product.id]: reply.product as AdminProduct }));
-      else setError(reply?.error?.message ?? "We could not save that. Please try again.");
+      if (status === 200 && reply?.ok && reply.product) {
+        setChanged((c) => ({ ...c, [product.id]: reply.product as AdminProduct }));
+        return true;
+      }
+      setError(reply?.error?.message ?? "We could not save that. Please try again.");
     } catch {
       setError("We could not reach the server. Please check your connection and try again.");
     } finally {
       setBusyId(null);
     }
+    return false;
   }
 
   const clear = () => setChanged({});
@@ -92,11 +123,17 @@ export default function AdminProducts({ initialFilter }: { initialFilter: Produc
                     {!p.inStock && <span className="rounded-full bg-amber-50 px-2 py-0.5 text-amber-800">Out of stock{p.outOfStockSince ? ` ${formatAgo(p.outOfStockSince).replace(" ago", "")}` : ""}</span>}
                     {!p.isVisible && <span className="rounded-full bg-red-50 px-2 py-0.5 text-danger">{p.hiddenReason === "auto_out_of_stock" ? "Hidden automatically" : "Hidden"}</span>}
                     {p.isFeatured && <span className="rounded-full bg-brand-50 px-2 py-0.5 text-brand-800">Featured</span>}
+                    {p.isFlashDeal && <span className="rounded-full bg-amber-50 px-2 py-0.5 text-amber-800">Flash deal</span>}
+                    {p.isBestSeller && <span className="rounded-full bg-brand-50 px-2 py-0.5 text-brand-800">Best seller</span>}
+                    {p.ratingAvg !== null && p.ratingCount ? <span className="rounded-full bg-surface px-2 py-0.5 text-ink">★ {p.ratingAvg.toFixed(1)} ({p.ratingCount})</span> : null}
                   </p>
                   <div className="mt-2 flex flex-wrap gap-2">
                     <button type="button" disabled={busyId === p.id} onClick={() => update(p, { isVisible: !p.isVisible })} className="btn btn-outline min-h-10 px-3 text-sm disabled:opacity-60">{p.isVisible ? "Hide" : "Show"}</button>
                     <button type="button" disabled={busyId === p.id} onClick={() => update(p, { isFeatured: !p.isFeatured })} className="btn btn-outline min-h-10 px-3 text-sm disabled:opacity-60">{p.isFeatured ? "Unfeature" : "Feature"}</button>
+                    <button type="button" disabled={busyId === p.id} onClick={() => update(p, { isFlashDeal: !p.isFlashDeal })} className="btn btn-outline min-h-10 px-3 text-sm disabled:opacity-60">{p.isFlashDeal ? "Remove flash deal" : "Flash deal"}</button>
+                    <button type="button" disabled={busyId === p.id} onClick={() => update(p, { isBestSeller: !p.isBestSeller })} className="btn btn-outline min-h-10 px-3 text-sm disabled:opacity-60">{p.isBestSeller ? "Unpin best seller" : "Pin best seller"}</button>
                   </div>
+                  <RatingEditor key={`${p.id}-${p.ratingAvg}-${p.ratingCount}`} product={p} busy={busyId === p.id} onSave={(ratingAvg, ratingCount) => update(p, { ratingAvg, ratingCount })} />
                 </div>
               </li>
             );

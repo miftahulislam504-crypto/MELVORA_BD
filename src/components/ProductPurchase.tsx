@@ -7,7 +7,7 @@ import { addToCartParams, track } from "@/lib/analytics";
 import { MAX_LINE_QUANTITY } from "@/lib/cart";
 import { cart } from "@/lib/cart-store";
 import type { ProductVariant } from "@/lib/catalog";
-import { CheckIcon, InfoIcon } from "./icons";
+import { BoltIcon, CartIcon, CheckIcon, InfoIcon } from "./icons";
 import QuantityStepper from "./QuantityStepper";
 
 interface Group {
@@ -68,13 +68,15 @@ export default function ProductPurchase({ productId, price, inStock, variants }:
     <div className="space-y-5">
       {groups.map((group) => (
         <fieldset key={group.name}>
-          <legend className="mb-2 text-sm font-semibold text-ink">
+          <legend className="mb-2.5 flex items-baseline gap-2 text-sm font-bold text-ink">
             {group.name}
-            {selected[group.name] !== undefined && (
-              <span className="ml-2 font-normal text-muted">{group.options.find((o) => o.id === selected[group.name])?.value}</span>
+            {selected[group.name] !== undefined ? (
+              <span className="font-medium text-brand-700">{group.options.find((o) => o.id === selected[group.name])?.value}</span>
+            ) : (
+              <span className="text-xs font-normal text-muted">Select one</span>
             )}
           </legend>
-          <div className="flex flex-wrap gap-2">
+          <div className="flex flex-wrap gap-2.5">
             {group.options.map((option) => {
               const active = selected[group.name] === option.id;
               return (
@@ -87,12 +89,12 @@ export default function ProductPurchase({ productId, price, inStock, variants }:
                     setSelected((s) => ({ ...s, [group.name]: option.id }));
                     setNotice(null);
                   }}
-                  className={`min-h-11 min-w-11 rounded-control border px-3 text-sm font-medium transition-colors ${
+                  className={`min-h-11 min-w-12 rounded-xl border-2 px-4 text-sm font-semibold transition-all ${
                     active
-                      ? "border-brand-700 bg-brand-700 text-white"
+                      ? "border-brand-700 bg-brand-700 text-white shadow-sm"
                       : option.inStock
-                        ? "border-line bg-white text-ink hover:border-ink"
-                        : "cursor-not-allowed border-line bg-surface text-muted line-through"
+                        ? "border-line bg-white text-ink hover:border-brand-700 hover:text-brand-700"
+                        : "cursor-not-allowed border-dashed border-line bg-surface text-muted line-through"
                   }`}
                 >
                   {option.value}
@@ -103,23 +105,25 @@ export default function ProductPurchase({ productId, price, inStock, variants }:
         </fieldset>
       ))}
 
-      <div>
-        <p className="mb-2 text-sm font-semibold text-ink">Quantity</p>
+      <div className="flex items-center gap-4">
+        <p className="text-sm font-bold text-ink">Quantity</p>
         <QuantityStepper value={quantity} onChange={setQuantity} label="this product" />
       </div>
 
-      <div className="flex flex-col gap-3 sm:flex-row">
-        <button type="button" disabled={!inStock} onClick={() => submit(false)} className="btn btn-outline flex-1 disabled:cursor-not-allowed disabled:opacity-50">
+      <div className="grid gap-3 sm:grid-cols-2">
+        <button type="button" disabled={!inStock} onClick={() => submit(false)} className="btn btn-outline-brand min-h-[3.25rem] disabled:cursor-not-allowed disabled:opacity-50">
+          <CartIcon width={20} height={20} />
           Add to Cart
         </button>
-        <button type="button" disabled={!inStock} onClick={() => submit(true)} className="btn btn-primary flex-1 disabled:cursor-not-allowed disabled:opacity-50">
+        <button type="button" disabled={!inStock} onClick={() => submit(true)} className="btn btn-primary min-h-[3.25rem] shadow-card disabled:cursor-not-allowed disabled:opacity-50">
+          <BoltIcon width={20} height={20} fill="currentColor" strokeWidth={0} />
           Buy Now
         </button>
       </div>
 
       <div role="status" aria-live="polite">
         {notice?.kind === "success" || notice?.kind === "info" ? (
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-control bg-brand-50 p-3 text-sm text-brand-800">
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-brand-50 p-3.5 text-sm text-brand-800 ring-1 ring-brand-100">
             <span className="flex items-center gap-2">
               <CheckIcon className="shrink-0" width={18} height={18} />
               {notice.text}
@@ -130,21 +134,21 @@ export default function ProductPurchase({ productId, price, inStock, variants }:
             </span>
           </div>
         ) : notice?.kind === "error" ? (
-          <p className="flex items-start gap-2 rounded-control bg-red-50 p-3 text-sm text-danger">
+          <p className="flex items-start gap-2 rounded-xl bg-red-50 p-3.5 text-sm text-danger ring-1 ring-red-100">
             <InfoIcon className="mt-0.5 shrink-0" width={18} height={18} />
             <span>{notice.text}</span>
           </p>
         ) : !inStock ? (
-          <p className="flex items-start gap-2 rounded-control bg-brand-50 p-3 text-sm text-brand-800">
+          <p className="flex items-start gap-2 rounded-xl bg-surface p-3.5 text-sm text-muted ring-1 ring-line">
             <InfoIcon className="mt-0.5 shrink-0" width={18} height={18} />
             <span>This product is currently out of stock.</span>
           </p>
-        ) : (
-          <p className="flex items-start gap-2 rounded-control bg-brand-50 p-3 text-sm text-brand-800">
-            <InfoIcon className="mt-0.5 shrink-0" width={18} height={18} />
-            <span>{missing.length > 0 ? `Choose ${missing.join(" and ")} to order.` : "Pay cash on delivery."}</span>
+        ) : missing.length > 0 ? (
+          <p className="flex items-start gap-2 text-sm text-muted">
+            <InfoIcon className="mt-0.5 shrink-0" width={16} height={16} />
+            <span>Choose {missing.join(" and ")} to order.</span>
           </p>
-        )}
+        ) : null}
       </div>
     </div>
   );

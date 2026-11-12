@@ -19,7 +19,7 @@ function Item({ item }: { item: FeatureItem }) {
   );
 }
 
-/** "Shopping benefits": the strip under the slider. Desktop only: on a phone the same promises are in the announcement bar. */
+/** "Shopping benefits": the strip under the slider. Desktop only. */
 export default function BenefitsStrip({ items }: { items: FeatureItem[] }) {
   if (items.length === 0) return null;
   return (

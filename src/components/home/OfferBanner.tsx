@@ -46,23 +46,23 @@ export default function OfferBanner({ offer }: { offer: OfferContent }) {
     <section aria-label={offer.label} className="relative isolate overflow-hidden rounded-card bg-[linear-gradient(100deg,#000e38_0%,#001d6b_55%,#12318f_100%)] text-white">
       <div aria-hidden="true" className="absolute -right-16 top-1/2 -z-10 h-80 w-80 -translate-y-1/2 rounded-full bg-[radial-gradient(closest-side,rgb(47_107_255/0.45),rgb(47_107_255/0))]" />
       <div aria-hidden="true" className="absolute -right-10 -top-24 -z-10 h-64 w-64 rounded-full border border-white/10" />
-      <div className="grid grid-cols-[1fr_auto] items-center gap-3 px-5 py-6 md:grid-cols-[auto_1fr_auto] md:gap-10 md:px-10 md:py-8">
+      <div className="grid grid-cols-[1fr_auto] items-center gap-3 px-4 py-3 md:grid-cols-[auto_1fr_auto] md:gap-10 md:px-10 md:py-4">
         <div className="min-w-0">
-          <p className="text-base font-semibold md:text-xl">{offer.label}</p>
-          <p className="mt-1 font-display text-[1.65rem] font-extrabold leading-tight md:text-4xl">{offer.title}</p>
-          {offer.text && <p className="mt-1.5 text-xs text-white/85 md:text-sm">{offer.text}</p>}
-          <Link href={offer.ctaHref} className="mt-4 inline-flex min-h-10 items-center gap-2 rounded-full bg-white px-5 text-sm font-semibold text-brand-800 shadow-sm hover:bg-brand-50 md:hidden">
+          <p className="text-xs font-semibold md:text-base">{offer.label}</p>
+          <p className="font-display text-lg font-extrabold leading-tight md:mt-0.5 md:text-3xl">{offer.title}</p>
+          {offer.text && <p className="mt-0.5 line-clamp-1 text-[11px] text-white/85 md:text-sm">{offer.text}</p>}
+          <Link href={offer.ctaHref} className="mt-2 inline-flex min-h-8 items-center gap-1.5 rounded-full bg-white px-4 text-xs font-semibold text-brand-800 shadow-sm hover:bg-brand-50 md:hidden">
             {offer.ctaLabel}
-            <ArrowRightIcon width={16} height={16} />
+            <ArrowRightIcon width={14} height={14} />
           </Link>
         </div>
         <div className="hidden md:flex md:justify-start">
-          <Link href={offer.ctaHref} className="inline-flex min-h-12 items-center gap-2 rounded-full bg-white px-7 text-base font-semibold text-brand-800 shadow-sm hover:bg-brand-50">
+          <Link href={offer.ctaHref} className="inline-flex min-h-10 items-center gap-2 rounded-full bg-white px-6 text-sm font-semibold text-brand-800 shadow-sm hover:bg-brand-50">
             {offer.ctaLabel}
             <ArrowRightIcon width={18} height={18} />
           </Link>
         </div>
-        <div className="relative h-28 w-28 md:-my-6 md:h-40 md:w-52">
+        <div className="relative h-[4.5rem] w-[4.5rem] md:-my-3 md:h-24 md:w-36">
           {offer.imageUrl ? <Image src={offer.imageUrl} alt="" fill sizes="208px" unoptimized className="object-contain" /> : <GiftArt />}
         </div>
       </div>

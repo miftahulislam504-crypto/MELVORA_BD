@@ -40,14 +40,14 @@ export default function CategoryTiles({ categories }: { categories: Category[] }
         listClass="-mx-4 flex snap-x gap-2.5 overflow-x-auto px-4 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:-mx-6 sm:px-6 md:mx-0 md:gap-3 md:px-0"
       >
         {categories.map((category) => (
-          <li key={category.id} className="w-[6.25rem] shrink-0 snap-start sm:w-[7.5rem] md:w-[calc((100%-3.75rem)/6)]">
+          <li key={category.id} className="w-[4.75rem] shrink-0 snap-start sm:w-[5.5rem] md:w-[calc((100%-3.75rem)/6)]">
             <Link
               href={`/category/${category.slug}`}
-              className="flex h-full flex-col items-center gap-2 rounded-card border border-brand-100/70 bg-gradient-to-b from-brand-50 to-brand-50/60 px-2 py-3.5 text-center text-brand-700 transition-colors hover:border-brand-700 md:px-3 md:py-5"
+              className="flex h-full flex-col items-center gap-1.5 rounded-card border border-brand-100/70 bg-gradient-to-b from-brand-50 to-brand-50/60 px-1.5 py-2.5 text-center text-brand-700 transition-colors hover:border-brand-700 md:gap-1.5 md:px-3 md:py-3"
             >
-              <CategoryIcon category={category} size={36} />
-              <span className="text-[13px] font-semibold leading-tight text-ink md:text-sm">{category.name}</span>
-              {category.productCount !== null && <span className="text-[11px] leading-none text-muted md:text-xs">{productCountLabel(category.productCount)}</span>}
+              <CategoryIcon category={category} size={28} />
+              <span className="text-[11px] font-semibold leading-tight text-ink md:text-[13px]">{category.name}</span>
+              {category.productCount !== null && <span className="text-[10px] leading-none text-muted md:text-[11px]">{productCountLabel(category.productCount)}</span>}
             </Link>
           </li>
         ))}

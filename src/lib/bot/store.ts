@@ -128,6 +128,14 @@ export function createBotStore(db: Db): BotStore {
       check("Searching products", error);
       return ((data ?? []) as Row[]).map(asProduct).filter((p): p is ProductFacts => p !== null);
     },
+    async searchProductsAny(words, limit) {
+      const terms = words.map(safe).filter(Boolean);
+      if (terms.length === 0) return [];
+      const query = productQuery(db).or(terms.map((word) => `name.ilike.*${word}*,product_code.ilike.*${word}*`).join(","));
+      const { data, error } = await query.order("in_stock", { ascending: false }).order("created_at", { ascending: false }).limit(limit);
+      check("Searching products", error);
+      return ((data ?? []) as Row[]).map(asProduct).filter((p): p is ProductFacts => p !== null);
+    },
     async postByExternalId(platform, externalId) {
       const { data, error } = await db.from("social_posts").select("id, product_id").eq("platform", platform).eq("external_post_id", externalId).order("created_at", { ascending: false }).limit(1);
       check("Loading post", error);

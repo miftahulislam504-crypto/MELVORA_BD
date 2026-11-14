@@ -37,6 +37,10 @@ export class MemoryStore implements BotStore {
     const hit = (p: ProductFacts) => words.every((w) => `${p.name} ${p.code ?? ""}`.toLowerCase().includes(w.toLowerCase()));
     return [...this.products.values()].filter(hit).slice(0, limit);
   }
+  async searchProductsAny(words: string[], limit: number) {
+    const hit = (p: ProductFacts) => words.some((w) => `${p.name} ${p.code ?? ""}`.toLowerCase().includes(w.toLowerCase()));
+    return [...this.products.values()].filter(hit).slice(0, limit);
+  }
   async postByExternalId(platform: "facebook" | "instagram", externalId: string) {
     const p = this.posts.find((x) => x.platform === platform && x.externalId === externalId);
     return p ? { socialPostId: p.socialPostId, productId: p.productId } : null;

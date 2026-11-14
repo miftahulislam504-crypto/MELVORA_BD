@@ -211,12 +211,58 @@ export const ALL_DISTRICT_NAMES: string[] = DIVISIONS.flatMap((d) => d.districts
 const STOP = wordSet(
   "দাম", "দর", "কত", "কতো", "টাকা", "আছে", "আছেকি", "কি", "কী", "এটা", "এটার", "এইটা", "এই", "ওই", "পণ্য", "পণ্যটি", "পণ্যের", "প্রোডাক্ট", "product", "price", "koto", "kto", "available", "stock", "ache", "achhe",
   "order", "অর্ডার", "করতে", "চাই", "নিতে", "কিনতে", "জানতে", "জানান", "প্লিজ", "please", "pls", "size", "সাইজ", "কালার", "color", "colour", "আমি", "আমার", "লাগবে", "দিন", "দেন", "বলুন", "ভাই", "আপু", "ভাইয়া", "the", "this", "that", "is", "are", "of", "for", "and", "how", "much", "what", "have", "you", "hi", "hello", "stock", "link", "লিংক", "ডেলিভারি", "delivery",
+  // Question filler that carries no product meaning ("কি কি ধরনের X পাওয়া যাবে", "X-এর variant আছে, এবং আর কী").
+  "কোড", "code", "id", "আইডি", "নম্বর", "নং", "variant", "variants", "ভ্যারিয়েন্ট", "এবং", "আর", "আরও", "আরো", "অন্য", "অন্যান্য", "ধরনের", "ধরণের", "দরনের", "ধরন", "ধরণ", "ব্র্যান্ডের", "ব্যান্ডের", "ব্র্যান্ড", "ব্যান্ড", "brand",
+  "পাওয়া", "যাবে", "যায়", "পাব", "পাবো", "পাবেন", "কোন", "কোনো", "কেমন", "সব", "সবগুলো", "দেখান", "দেখাও", "দেখি", "show", "list", "কিছু", "আছেন", "হবে", "আপনাদের", "তোমার", "কাছে", "আপনার", "তোমাদের", "আপনাদের",
 );
+
+/**
+ * Customers write product kinds in Bengali ("ব্লেন্ডার", "কেটলি") while the shop's product names are mostly English, so a Bengali
+ * word is turned into the English word that appears in names. Add a line here when customers ask for something that is not found.
+ * A value with a space ("air fryer") becomes two search words.
+ */
+export const PRODUCT_TERMS: Record<string, string> = {
+  ব্লেন্ডার: "blender", গ্রাইন্ডার: "grinder", মিক্সার: "mixer", কেটলি: "kettle", কুকার: "cooker", ওভেন: "oven", এয়ারফ্রায়ার: "air fryer", ফ্রায়ার: "fryer", আয়রন: "iron", ইস্ত্রি: "iron", ইস্ত্রী: "iron",
+  ফ্যান: "fan", হিটার: "heater", লাইট: "light", বাতি: "light", ল্যাম্প: "lamp", টর্চ: "torch", ঘড়ি: "watch", স্মার্টওয়াচ: "smartwatch", ওয়াচ: "watch",
+  হেডফোন: "headphone", ইয়ারফোন: "earphone", ইয়ারবাড: "earbuds", ইয়ারবাডস: "earbuds", স্পিকার: "speaker", চার্জার: "charger", ক্যাবল: "cable", কেবল: "cable", পাওয়ারব্যাংক: "power bank", মোবাইল: "mobile", ফোন: "phone", কভার: "cover", কেস: "case",
+  মাউস: "mouse", কীবোর্ড: "keyboard", ক্যামেরা: "camera", ট্রিমার: "trimmer", শেভার: "shaver", ড্রায়ার: "dryer", স্ট্রেইটনার: "straightener", স্ট্রেটনার: "straightener",
+  গেঞ্জি: "shirt", শার্ট: "shirt", পোলো: "polo", প্যান্ট: "pant", জিন্স: "jeans", পাঞ্জাবি: "panjabi", শাড়ি: "saree", থ্রিপিস: "three piece", জুতা: "shoe", জুতো: "shoe", স্যান্ডেল: "sandal", স্যান্ডেলস: "sandal", ব্যাগ: "bag", ব্যাকপ্যাক: "backpack", চশমা: "glasses", সানগ্লাস: "sunglass", মোজা: "socks",
+  বোতল: "bottle", ফ্লাস্ক: "flask", মগ: "mug", বক্স: "box", মেশিন: "machine", সেট: "set", খেলনা: "toy", ঝুড়ি: "basket", তোয়ালে: "towel", বালিশ: "pillow", চাদর: "bedsheet", পর্দা: "curtain",
+};
+
+const TERMS = new Map(Object.entries(PRODUCT_TERMS).map(([bn, en]) => [bare(bn), en]));
+/** Endings Bengali adds to a noun ("কেটলিগুলো", "ব্লেন্ডারের", "গেঞ্জিটা"), longest first. */
+const ENDINGS = ["গুলো", "গুলি", "গুলা", "গুলোর", "টি", "টা", "ের", "র", "কে", "ও"].map(bare);
+
+/** The English word to look for when a Bengali product word is known ("কেটলি" -> "kettle"; "এয়ারফ্রায়ার" -> "air fryer"); the word itself otherwise. */
+export function englishTerm(word: string): string {
+  const direct = TERMS.get(word);
+  if (direct) return direct;
+  for (const ending of ENDINGS) {
+    if (word.length > ending.length + 1 && word.endsWith(ending)) {
+      const hit = TERMS.get(word.slice(0, -ending.length));
+      if (hit) return hit;
+    }
+  }
+  return word;
+}
 
 export interface ProductRef {
   slug: string | null;
   code: string | null;
+  /** Words that may be part of the product's name, as typed. */
   words: string[];
+  /** The same words one for one, with a known Bengali kind turned into the English word names usually hold ("কেটলি" -> "kettle"). */
+  english: string[];
+}
+
+/** A product code written only with digits, as in the shop's own links (".../bajaj-electric-kettle-2-liter-3913"): "3913 কোড", "code 3913", "৩৯১৩". */
+function numericCode(text: string): string | null {
+  const t = bare(text);
+  const alone = /^(\d{3,8})$/.exec(t);
+  if (alone) return alone[1];
+  const labelled = /(?:কোড|code|id|আইডি|নম্বর|নং)\s*[:#-]?\s*(\d{3,8})(?!\d)|(?<!\d)(\d{3,8})\s*(?:নম্বর|নং)?\s*(?:কোড|code|এর কোড|নম্বর পণ্য)/iu.exec(t);
+  return labelled ? (labelled[1] ?? labelled[2] ?? null) : null;
 }
 
 /** What the text says about a product: the slug from a link to the shop, a product code, and the words that may be part of its name. */
@@ -237,5 +283,5 @@ export function extractProductRef(text: string): ProductRef {
     .filter((w) => w.length >= 2 && !STOP.has(w) && !/^\d+$/.test(w))
     .slice(0, 4)
     .map((w) => w.slice(0, 40));
-  return { slug, code: codeMatch ? codeMatch[1] : null, words };
+  return { slug, code: codeMatch ? codeMatch[1] : numericCode(withoutUrls), words, english: words.map(englishTerm) };
 }

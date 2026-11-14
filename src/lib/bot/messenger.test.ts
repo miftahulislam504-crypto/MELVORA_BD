@@ -121,6 +121,50 @@ describe("greeting and questions", () => {
   });
 });
 
+describe("understanding what people really type (from a real chat)", () => {
+  const KETTLE = { id: "9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d", name: "Bajaj Electric Kettle 2-Liter", slug: "bajaj-electric-kettle-2-liter-3913", code: "3913", price: 939, inStock: true, groups: [] };
+  beforeEach(() => {
+    store.products.set(KETTLE.id, KETTLE);
+  });
+
+  it("a long name with extra words and a question still finds the closest product", async () => {
+    const text = await chat("Electric Kettle 2-Liter Black Stainless Steel Cordless\nএটার দাম কত এবং কি কি variant আছে");
+    assert.ok(text.includes("Bajaj Electric Kettle 2-Liter"), text);
+    assert.equal(conv().handoff, false);
+  });
+
+  it("a code of digits only ('3913 কোড') finds the product", async () => {
+    assert.ok((await chat("৩৯১৩ কোড")).includes("Bajaj Electric Kettle 2-Liter"));
+  });
+
+  it("a Bengali product kind finds the English-named product, whichever way the keyboard writes য়", async () => {
+    const single = "কেটলি পাওয়া যাবে কি?".normalize("NFC").replace(/\u09AF\u09BC/g, "\u09DF");
+    assert.ok(/\u09DF/.test(single));
+    assert.ok((await chat(single)).includes("Bajaj Electric Kettle 2-Liter"));
+    assert.ok((await chat("কি কি গেঞ্জি পাওয়া যাবে".replace(/\u09AF\u09BC/g, "\u09DF"))).includes("Men's Cotton Polo Shirt"));
+    assert.equal(conv().handoff, false, "this is a stock question, not a message nobody understands");
+  });
+
+  it("a stock question with the single-character য় about something the shop does not have is answered, not left as 'not understood'", async () => {
+    const text = await chat("কি কি জুতা পাওয়া যাবে".replace(/\u09AF\u09BC/g, "\u09DF"));
+    assert.ok(text.includes("খুঁজে পাইনি"), text);
+    assert.equal(conv().handoff, false);
+  });
+
+  it("asking about another kind of product is not answered with the product talked about before, and is not handed to a person", async () => {
+    await chat("৩৯১৩ কোড");
+    const text = await chat("কি কি দরনের ব্লেন্ডার আছে");
+    assert.ok(!text.includes("Bajaj"), text);
+    assert.ok(text.includes("খুঁজে পাইনি"), text);
+    assert.equal(conv().handoff, false);
+  });
+
+  it("'এটার দাম কত' with no name still means the product talked about before", async () => {
+    await chat("৩৯১৩ কোড");
+    assert.ok((await chat("এটার দাম কত")).includes("Bajaj Electric Kettle 2-Liter"));
+  });
+});
+
 describe("ordering", () => {
   it("a whole order from the first message to the order number", async () => {
     await chat("MS-4821 অর্ডার করতে চাই");

@@ -55,6 +55,7 @@ const ASK_PRODUCT: BotReply = { text: "কোন পণ্যটির কথা
 const FALLBACK: BotReply = { text: "আমি ঠিক বুঝতে পারিনি। পণ্যের নাম, কোড বা সাইটের লিংক পাঠালে দাম ও স্টক জানাতে পারব।", quickReplies: [{ title: "অর্ডার করতে চাই", payload: "ORDER" }, HUMAN_BUTTON] };
 const NO_PICTURE: BotReply = { text: "ছবি দেখে পণ্য চিনতে পারছি না। পণ্যের নাম, কোড বা সাইটের লিংক পাঠান।", quickReplies: [HUMAN_BUTTON] };
 const NOT_AVAILABLE: BotReply = { text: "দুঃখিত, পণ্যটি এখন পাওয়া যাচ্ছে না। অন্য পণ্যের নাম, কোড বা লিংক পাঠান।", quickReplies: [HUMAN_BUTTON] };
+const NOT_STOCKED: BotReply = { text: "এই ধরনের পণ্য এখন খুঁজে পাইনি। অন্য নামে লিখে দেখুন, অথবা পণ্যের কোড বা সাইটের লিংক পাঠান।", quickReplies: [HUMAN_BUTTON] };
 const NOT_FOUND: BotReply = { text: "এই পণ্যটি খুঁজে পাইনি। নাম বা কোডটি আবার দেখে পাঠান, অথবা সাইটের লিংক দিন।", quickReplies: [HUMAN_BUTTON] };
 
 const isPlaceholderSite = (url: string): boolean => !url || /localhost|127\.0\.0\.1|example\./i.test(url);
@@ -98,6 +99,26 @@ const idle = (over: Partial<FlowState> = {}): FlowState => ({ step: "idle", ...o
 
 /* ------------------------------------------------------------------ finding the product */
 
+const MAX_CANDIDATES = 5;
+
+/** How many of the typed words a product's name or code holds; a word counts when it, or its English form, appears. */
+const wordHits = (p: ProductFacts, words: string[], english: string[]): number => {
+  const hay = `${p.name} ${p.code ?? ""}`.normalize("NFC").toLowerCase();
+  return words.filter((w, i) => hay.includes(w.toLowerCase()) || hay.includes((english[i] ?? w).toLowerCase())).length;
+};
+
+/**
+ * Last resort when no product holds every word ("electric kettle liter black" against "Bajaj Electric Kettle 2-Liter"):
+ * the products holding the most words, if that is at least half of them. One product is the answer, several are offered as a list.
+ */
+async function closestProducts(words: string[], english: string[], store: BotStore): Promise<ProductFacts[]> {
+  const pool = await store.searchProductsAny([...new Set([...words, ...english])], 30);
+  const scored = pool.map((p) => ({ p, hits: wordHits(p, words, english) }));
+  const best = Math.max(0, ...scored.map((x) => x.hits));
+  if (best < Math.ceil(words.length / 2)) return [];
+  return scored.filter((x) => x.hits === best).map((x) => x.p).slice(0, MAX_CANDIDATES);
+}
+
 async function resolveProduct(text: string, store: BotStore): Promise<{ product: ProductFacts | null; candidates: ProductFacts[]; explicit: boolean }> {
   const ref = extractProductRef(text);
   const explicit = Boolean(ref.slug || ref.code);
@@ -108,11 +129,26 @@ async function resolveProduct(text: string, store: BotStore): Promise<{ product:
   if (ref.code) {
     const p = await store.productByCode(ref.code);
     if (p) return { product: p, candidates: [], explicit };
+    // A code of digits only may be the tail of a longer code ("3913" for "MS-3913").
+    if (/^\d+$/.test(ref.code)) {
+      const found = await store.searchProducts([ref.code], MAX_CANDIDATES);
+      if (found.length === 1) return { product: found[0], candidates: [], explicit };
+      if (found.length > 1) return { product: null, candidates: found, explicit };
+    }
   }
   if (ref.words.length > 0) {
-    const found = await store.searchProducts(ref.words, 5);
-    if (found.length === 1) return { product: found[0], candidates: [], explicit };
-    if (found.length > 1) return { product: null, candidates: found, explicit };
+    // As typed first (a product may be named in Bengali), then with Bengali kinds written in English (most names are English).
+    const attempts = [ref.words, ...(ref.english.some((w, i) => w !== ref.words[i]) ? [ref.english] : [])];
+    for (const words of attempts) {
+      const found = await store.searchProducts(words, MAX_CANDIDATES);
+      if (found.length === 1) return { product: found[0], candidates: [], explicit };
+      if (found.length > 1) return { product: null, candidates: found, explicit };
+    }
+    if (ref.words.length > 1) {
+      const close = await closestProducts(ref.words, ref.english, store);
+      if (close.length === 1) return { product: close[0], candidates: [], explicit };
+      if (close.length > 1) return { product: null, candidates: close, explicit };
+    }
   }
   return { product: null, candidates: [], explicit };
 }
@@ -212,7 +248,8 @@ async function decide(conv: Conversation, event: MessengerEvent, deps: Messenger
 
   // Which product: one named in the message, else the last one talked about (only when something is being asked about it).
   let product = found.product;
-  if (!product && found.candidates.length === 0 && (category === "price" || category === "stock" || category === "order") && conv.lastProductId) product = await store.productById(conv.lastProductId);
+  // "এটার দাম কত" means the last product; "কি কি ব্লেন্ডার আছে" names something else, so it must not be answered with the last product.
+  if (!product && found.candidates.length === 0 && ref.words.length === 0 && (category === "price" || category === "stock" || category === "order") && conv.lastProductId) product = await store.productById(conv.lastProductId);
 
   const wantsOrder = category === "order";
   if (product) return wantsOrder ? loadProduct(product.id, "order") : { state: idle(), replies: [productReply(product, siteUrl)], lastProductId: product.id };
@@ -221,7 +258,7 @@ async function decide(conv: Conversation, event: MessengerEvent, deps: Messenger
     return { state: r.state, replies: r.replies };
   }
   if (found.explicit) return { state: idle(), replies: [NOT_FOUND] };
-  if (category === "price" || category === "stock" || category === "order") return { state: idle(), replies: [ASK_PRODUCT] };
+  if (category === "price" || category === "stock" || category === "order") return { state: idle(), replies: [ref.words.length > 0 ? NOT_STOCKED : ASK_PRODUCT] };
 
   // Not understood.
   if (unknownBefore + 1 >= 2) return { state: idle(), replies: [STUCK_REPLY], handoff: { reason: "bot_stuck", alert: `${who}\n${HANDOFF_TEXT.bot_stuck}\nLast message: ${text.slice(0, 200)}` } };

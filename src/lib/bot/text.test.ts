@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { DISTRICTS } from "../districts";
-import { ALL_DISTRICT_NAMES, DISTRICTS_BN, asksDeliveryCost, cleanName, detectDistrict, extractProductRef, findPhone, isGreeting, isNo, isYes, normalize, parseChoice, parseQuantity, wantsCancel, wantsHuman } from "./text";
+import { ALL_DISTRICT_NAMES, DISTRICTS_BN, asksDeliveryCost, cleanName, detectDistrict, englishTerm, extractProductRef, findPhone, isGreeting, isNo, isYes, normalize, parseChoice, parseQuantity, wantsCancel, wantsHuman } from "./text";
 
 describe("normalize", () => {
   it("makes the two spellings of য় equal, turns Bengali digits into ASCII and squeezes spaces", () => {
@@ -123,5 +123,27 @@ describe("extractProductRef", () => {
     assert.deepEqual(extractProductRef("দাম কত?").words, []);
     assert.deepEqual(extractProductRef("polo shirt price koto").words, ["polo", "shirt"]);
     assert.deepEqual(extractProductRef("ছেলেদের পাঞ্জাবি আছে?").words, ["ছেলেদের", "পাঞ্জাবি"]);
+  });
+});
+
+describe("finding products from what customers really write", () => {
+  it("a product code of digits only is found with or without a label, in Bengali or ASCII digits", () => {
+    for (const text of ["৩৯১৩ কোড", "3913", "code 3913", "কোড: ৩৯১৩", "id 3913 আছে?"]) assert.equal(extractProductRef(text).code, "3913", text);
+    assert.equal(extractProductRef("দাম কত 500 টাকা").code, null, "a price in a sentence is not a code");
+    assert.equal(extractProductRef("আমার 3 টা লাগবে").code, null, "a quantity is not a code");
+  });
+  it("question filler and 'which kinds' words are not part of a product name", () => {
+    assert.deepEqual(extractProductRef("কি কি দরনের ব্লেন্ডার আছে").words, ["ব্লেন্ডার"]);
+    assert.deepEqual(extractProductRef("অন্য ব্যান্ডের কেটলি পাওয়া যাবে কি?").words, ["কেটলি"]);
+    assert.deepEqual(extractProductRef("এটার দাম কত এবং কি কি variant আছে").words, []);
+    assert.deepEqual(extractProductRef("আর?").words, []);
+  });
+  it("a Bengali product kind also comes with the English word names usually hold; the typed word is kept", () => {
+    const ref = extractProductRef("কি কি গেঞ্জি পাওয়া যাবে");
+    assert.deepEqual(ref.words, ["গেঞ্জি"]);
+    assert.deepEqual(ref.english, ["shirt"]);
+    assert.equal(englishTerm("কেটলিগুলো"), "kettle", "plural ending removed");
+    assert.equal(englishTerm("এয়ারফ্রায়ার"), "air fryer");
+    assert.equal(englishTerm("polo"), "polo", "unknown words stay as they are");
   });
 });

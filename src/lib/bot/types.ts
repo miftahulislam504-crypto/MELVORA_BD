@@ -191,6 +191,8 @@ export interface BotStore {
   productByCode(code: string): Promise<ProductFacts | null>;
   /** Visible products whose name or code contains every word, best matches first, at most `limit`. */
   searchProducts(words: string[], limit: number): Promise<ProductFacts[]>;
+  /** Visible products whose name or code contains at least one of the words (any, not every). The caller ranks them. */
+  searchProductsAny(words: string[], limit: number): Promise<ProductFacts[]>;
   /** The product a post was made for, by the id the platform gave the post. */
   postByExternalId(platform: "facebook" | "instagram", externalId: string): Promise<{ socialPostId: number; productId: string | null } | null>;
 

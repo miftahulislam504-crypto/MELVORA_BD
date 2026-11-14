@@ -264,7 +264,7 @@ async function postProduct(candidate: Candidate, platforms: Platform[], showDisc
   const pictures = new Map<CreativeSize, Buffer>();
   try {
     for (const size of sizes) {
-      pictures.set(size, await (deps.render ?? renderCreative)({ size, name: candidate.name, price: candidate.sellingPrice, compareAtPrice: discount ? candidate.compareAtPrice : null, discountPercent: discount, siteHost: hostOf(deps.siteUrl), photo, cropEdgesPercent: config.image.cropEdgesPercent }));
+      pictures.set(size, await (deps.render ?? renderCreative)({ size, name: candidate.name, price: candidate.sellingPrice, compareAtPrice: discount ? candidate.compareAtPrice : null, discountPercent: discount, siteHost: hostOf(deps.siteUrl), photo, cropEdgesPercent: config.image.cropEdgesPercent, descriptionHtml: candidate.descriptionHtml, categoryName: candidate.categoryName }));
     }
   } catch (error) {
     report.notes.push(`${label}: could not draw the picture (${error instanceof Error ? error.message : "unknown"}). Skipped.`);

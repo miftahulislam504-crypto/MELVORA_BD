@@ -79,12 +79,15 @@ const KEYWORDS: [CommentCategory, RegExp][] = [
   ["complaint", /ফেরত|রিফান্ড|প্রতারক|প্রতারণা|ভুয়া|খারাপ|পাইনি|পাই নাই|পাইলাম না|অভিযোগ|refund|scam|fraud|fake|complain|worst|not received|late delivery/i],
   ["order", /অর্ডার|কিনতে|কিনব|নিতে চাই|নিব|ডেলিভারি|কিভাবে নেব|কীভাবে নেব|\border\b|\bbuy\b|delivery|how to get/i],
   ["price", /দাম|(?<![\u0980-\u09FF])দর(?![\u0980-\u09FF])|কত|মূল্য|টাকা|price|\bkoto\b|\brate\b|\bcost\b|how much/i],
-  ["stock", /আছে(?!ন)|পাওয়া যাবে|স্টক|সাইজ|কালার|রঙ|available|\bstock\b|\bsize\b|colou?r/i],
+  ["stock", /আছে(?!ন)|পাওয়া যাবে|স্টক|সাইজ|কালার|রঙ|available|\bstock\b|\bsize\b|colou?r|variant|ভ্যারিয়েন্ট/i],
 ];
 
 /** Plain keyword rules. Used when no AI answer is available, and exported so Phase 7 can use it as a first filter. */
 export function classifyByKeywords(text: string): CommentCategory {
-  for (const [category, pattern] of KEYWORDS) if (pattern.test(text)) return category;
+  // Bengali has two spellings of the same letter (য় as one character or as য + nukta). Keyboards differ, the rules below use
+  // the decomposed form, so the customer's text is normalised first. Without this "পাওয়া যাবে" was missed on some phones.
+  const t = text.normalize("NFC");
+  for (const [category, pattern] of KEYWORDS) if (pattern.test(t)) return category;
   return "other";
 }
 

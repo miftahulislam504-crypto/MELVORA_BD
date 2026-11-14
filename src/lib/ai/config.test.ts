@@ -2,11 +2,31 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { configuredProviders, defaultAiConfig, parseAiConfig } from "./config";
 
-test("the shipped config has the four providers in the planned order and no warnings", () => {
+test("the shipped config lists Gemini, the Groq pool (each key with two models), OpenRouter and Cloudflare, with no warnings", () => {
   const { config, warnings } = parseAiConfig(JSON.parse(JSON.stringify(defaultAiConfig())));
   assert.deepEqual(warnings, []);
-  assert.deepEqual(config.providers.map((p) => p.id), ["gemini", "groq", "openrouter", "cloudflare"]);
-  assert.deepEqual(defaultAiConfig().providers.map((p) => p.type), ["gemini", "openai", "openai", "cloudflare"]);
+  assert.deepEqual(config.providers.map((p) => p.id), ["gemini", "groq", "groq-20b", "groq2", "groq2-20b", "groq3", "groq3-20b", "openrouter", "cloudflare"]);
+  assert.deepEqual(defaultAiConfig().providers.map((p) => p.type), ["gemini", "openai", "openai", "openai", "openai", "openai", "openai", "openai", "cloudflare"]);
+});
+
+test("Groq limits are counted per model and per account, so each key gets two different models and the keys are separate entries", () => {
+  const groq = defaultAiConfig().providers.filter((p) => p.id.startsWith("groq"));
+  assert.deepEqual(groq.map((p) => [p.keyEnv[0], p.model]), [
+    ["GROQ_API_KEY", "openai/gpt-oss-120b"],
+    ["GROQ_API_KEY", "openai/gpt-oss-20b"],
+    ["GROQ_API_KEY_2", "openai/gpt-oss-120b"],
+    ["GROQ_API_KEY_2", "openai/gpt-oss-20b"],
+    ["GROQ_API_KEY_3", "openai/gpt-oss-120b"],
+    ["GROQ_API_KEY_3", "openai/gpt-oss-20b"],
+  ]);
+  assert.ok(groq.every((p) => p.extraBody?.reasoning_effort === "low"), "low reasoning effort keeps answers short and saves tokens");
+});
+
+test("only the Groq entries whose key is set are used", () => {
+  const config = defaultAiConfig();
+  assert.deepEqual(configuredProviders(config, { GROQ_API_KEY: "k1" }).map((p) => p.id), ["groq", "groq-20b"]);
+  assert.deepEqual(configuredProviders(config, { GROQ_API_KEY: "k1", GROQ_API_KEY_3: "k3" }).map((p) => p.id), ["groq", "groq-20b", "groq3", "groq3-20b"]);
+  assert.deepEqual(configuredProviders(config, {}), []);
 });
 
 test("a broken provider entry is skipped with a warning and the others still load", () => {

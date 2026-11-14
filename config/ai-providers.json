@@ -32,7 +32,90 @@
       ],
       "timeoutMs": 10000,
       "retries": 1,
-      "jsonMode": true
+      "jsonMode": true,
+      "extraBody": {
+        "reasoning_effort": "low"
+      }
+    },
+    {
+      "id": "groq-20b",
+      "type": "openai",
+      "baseUrl": "https://api.groq.com/openai/v1",
+      "model": "openai/gpt-oss-20b",
+      "enabled": true,
+      "keyEnv": [
+        "GROQ_API_KEY"
+      ],
+      "timeoutMs": 10000,
+      "retries": 1,
+      "jsonMode": true,
+      "extraBody": {
+        "reasoning_effort": "low"
+      }
+    },
+    {
+      "id": "groq2",
+      "type": "openai",
+      "baseUrl": "https://api.groq.com/openai/v1",
+      "model": "openai/gpt-oss-120b",
+      "enabled": true,
+      "keyEnv": [
+        "GROQ_API_KEY_2"
+      ],
+      "timeoutMs": 10000,
+      "retries": 1,
+      "jsonMode": true,
+      "extraBody": {
+        "reasoning_effort": "low"
+      }
+    },
+    {
+      "id": "groq2-20b",
+      "type": "openai",
+      "baseUrl": "https://api.groq.com/openai/v1",
+      "model": "openai/gpt-oss-20b",
+      "enabled": true,
+      "keyEnv": [
+        "GROQ_API_KEY_2"
+      ],
+      "timeoutMs": 10000,
+      "retries": 1,
+      "jsonMode": true,
+      "extraBody": {
+        "reasoning_effort": "low"
+      }
+    },
+    {
+      "id": "groq3",
+      "type": "openai",
+      "baseUrl": "https://api.groq.com/openai/v1",
+      "model": "openai/gpt-oss-120b",
+      "enabled": true,
+      "keyEnv": [
+        "GROQ_API_KEY_3"
+      ],
+      "timeoutMs": 10000,
+      "retries": 1,
+      "jsonMode": true,
+      "extraBody": {
+        "reasoning_effort": "low"
+      }
+    },
+    {
+      "id": "groq3-20b",
+      "type": "openai",
+      "baseUrl": "https://api.groq.com/openai/v1",
+      "model": "openai/gpt-oss-20b",
+      "enabled": true,
+      "keyEnv": [
+        "GROQ_API_KEY_3"
+      ],
+      "timeoutMs": 10000,
+      "retries": 1,
+      "jsonMode": true,
+      "extraBody": {
+        "reasoning_effort": "low"
+      }
     },
     {
       "id": "openrouter",

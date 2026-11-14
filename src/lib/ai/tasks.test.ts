@@ -160,3 +160,12 @@ test("keyword rules do not mistake everyday Bengali words for questions (Phase 7
   assert.equal(classifyByKeywords("দর কত?"), "price");
   assert.equal(classifyByKeywords("এটা কি আছে?"), "stock");
 });
+
+test("the keyword rules give the same answer whichever way the keyboard writes য় (one character or য + nukta)", () => {
+  const decomposed = "কি কি গেঞ্জি পাওয়া যাবে".normalize("NFC");
+  const single = decomposed.replace(/\u09AF\u09BC/g, "\u09DF");
+  assert.ok(/\u09DF/.test(single) && !/\u09AF\u09BC/.test(single), "the second text really uses the single character");
+  assert.equal(classifyByKeywords(decomposed), "stock");
+  assert.equal(classifyByKeywords(single), "stock");
+  assert.equal(classifyByKeywords("কি কি variant আছে"), "stock");
+});

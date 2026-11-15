@@ -291,3 +291,18 @@ Mohasagor-এর title ও description সব reseller-এর একই, তা�
 4. Sync এখন `--supplier=mohasagor` নেয় (না দিলে এটাই)। `dropbazar` দিলে "cannot be synced yet" বলে থামে; সেটা পরের ধাপে।
 5. **যাচাই:** migration-এর পর Actions > Supplier sync > `dry-run`, তারপর `quick`। Log-এ `supplier=mohasagor` দেখাবে, আর নতুন product সংখ্যা 0 বা খুব কম হওয়া উচিত (আগের সব product চিনতে পারলে)। Supabase-এ `select slug, auto_order from suppliers;` দিয়ে দুটো সারি দেখুন।
 6. `suppliers.auto_order` এখন সবার জন্য false। এটা পরের ধাপে API দিয়ে স্বয়ংক্রিয় অর্ডারের switch হবে।
+
+
+## Multi-supplier, Phase 1: Dropbazar catalog sync
+
+Dropbazar-এর পণ্য এখন Mohasagor-এর মতোই আপনার catalog-এ আসে। দাম, ছবি, variant, stock সব একই পাইপলাইনে যায়। Mohasagor-এর sync-এর আচরণ বদলায়নি। কোড `automation/sync/dropbazar.ts`, `adapter.ts`, `enrich.ts`, workflow `.github/workflows/sync-dropbazar.yml`।
+
+1. **Token ও secret:** Dropbazar Dashboard > API Integration > API Key থেকে key নিন (একবারই দেখায়; `catalog:read` ability লাগবে)। GitHub > Settings > Secrets and variables > Actions-এ secret `DROPBAZAR_API_TOKEN` দিন। আগের `NEXT_PUBLIC_SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, Telegram secret-গুলো একই থাকবে।
+2. **আগে dry-run:** Actions > **Dropbazar sync** > Run workflow > `dry-run` (ডিফল্টও এটাই)। এতে কিছু লেখা হয় না। Log-এ দেখুন: কয়টা পণ্য এল, `Categories needing a name` (Dropbazar-এর নামসহ), `Checks on the feed`, আর নিচে `rawListSample` ও `detailSample` (Dropbazar সত্যিই কোন field পাঠায়)। কোনো field ভুল ধরা পড়লে ওই অংশ আমাকে পাঠান, মিলিয়ে দেব।
+3. **তারপর প্রথম আসল sync:** `full` চালান। এটা সব পণ্য আনে এবং নতুন পণ্যের জন্য ছবি-সহ বিস্তারিত পড়ে (Dropbazar প্রতি মিনিটে ৬০টার বেশি request নেয় না, তাই প্রতি পণ্যে ~১.১ সেকেন্ড; ১২০০ নতুন পণ্যে ~২২ মিনিট)। বাকি থাকলে পরের run চালিয়ে যায়।
+4. **নতুন পণ্য লুকানো থাকে।** Phase 2 (storefront ও admin) না হওয়া পর্যন্ত Dropbazar-এর পণ্য দোকানে দেখা যাবে না (`is_visible = false`, admin-এ "hidden by you")। সব একসাথে চালু করতে Supabase SQL: `update products set is_visible = true, hidden_reason = null where supplier_id = (select id from suppliers where slug = 'dropbazar') and not is_discontinued;`। শুরু থেকেই দেখাতে চাইলে variable `DROPBAZAR_NEW_VISIBLE=true`।
+5. **Schedule চালু করা:** dry-run ও full ঠিক দেখলে repository **Variable** (secret নয়) `DROPBAZAR_SYNC_ENABLED` = `true` দিন। তখন প্রতি রাত ২:৩০-এ full আর প্রতি ৪ ঘণ্টায় quick (শুধু শেষ ভালো run-এর পর যা বদলেছে) চলবে।
+6. **দাম:** `price` আপনার cost (private), `suggested_price` আপনার pricing নিয়মের base। Pricing rule থাকলে সেটা cost-এর ওপর চলে; না থাকলে suggested; তাও না থাকলে ডিফল্ট markup। দাম cost-এর নিচে যায় না, ৯ দিয়ে শেষ হয়।
+7. **ছবি/বর্ণনা পড়া ব্যর্থ হলে:** আগে থেকে থাকা পণ্য অপরিবর্তিত থাকে (আগের ছবি ও লেখা মোছে না) এবং পরের run আবার চেষ্টা করে; নতুন পণ্য শুধু list-এর তথ্যে সংরক্ষিত হয় ও পরে ভরে যায়। এমন run `partial` দেখায়।
+8. **Category:** `config/dropbazar-categories.json` এখন ফাঁকা রাখুন। নাম না দেওয়া category লুকানো থাকে (Dropbazar-এর নামেই)। Mohasagor-এর category-র নাম এখানে দিলে একই নামের দুটো category হয়ে যাবে; সেটা মেলানো Phase 2-এর কাজ।
+

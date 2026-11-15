@@ -57,8 +57,7 @@ describe("renderCreative", () => {
   });
   
   it("refuses a photo it cannot read or that is tiny", async () => {
-    const input = { ...base, size: "1:1"
-      as const };
+    const input = { ...base, size: "1:1" as const };
     await assert.rejects(renderCreative({ ...input, photo: Buffer.from("not an image") }));
     const tiny = await sharp({ create: { width: 4, height: 4, channels: 3, background: "#fff" } }).png().toBuffer();
     await assert.rejects(renderCreative({ ...input, photo: tiny }), /too small/);

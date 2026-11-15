@@ -1,14 +1,16 @@
 import { appendFileSync, existsSync, readFileSync } from "node:fs";
-import { envBool, envInt, loadLocalEnv, optionalEnv, requireEnv } from "../lib/env";
+import { envBool, envInt, loadLocalEnv } from "../lib/env";
 import { adminClient } from "../lib/supabase";
 import { notifyAdmin } from "../lib/telegram";
 import * as store from "./db";
+import { enrichWithDetail } from "./enrich";
 import { shouldDiscontinueMissing } from "./guard";
 import { absoluteImageUrl, mirrorImages } from "./images";
-import { normalizeProduct } from "./normalize";
+import type { NormalizedProduct } from "./normalize";
 import { prepareProduct, type PrepareContext, type PreparedProduct, type VariantLabel } from "./prepare";
 import { DEFAULT_POLICY, type PricePolicy, type PricingRule } from "./pricing";
-import { fetchAllProducts, type SupplierConfig } from "./supplier";
+import { createAdapter, formatSince, SYNCABLE_SUPPLIERS } from "./adapter";
+import type { RawProduct } from "./supplier";
 
 type Mode = "full" | "quick";
 
@@ -18,14 +20,19 @@ function parseArgs(argv: string[]): { mode: Mode; dryRun: boolean; supplierSlug:
   return { mode: modeArg === "full" ? "full" : "quick", dryRun: argv.includes("--dry-run"), supplierSlug: supplierArg || "mohasagor" };
 }
 
-/** Suppliers that have a sync adapter. Dropbazar is added in the next phase. */
-const SYNCABLE_SUPPLIERS = ["mohasagor"];
-
 /** Read a config JSON file; keys starting with "_" (help text) are ignored. */
 function readConfig<T>(path: string): Record<string, T> {
   if (!existsSync(path)) return {};
   const parsed = JSON.parse(readFileSync(path, "utf8")) as Record<string, T>;
   return Object.fromEntries(Object.entries(parsed).filter(([k]) => !k.startsWith("_")));
+}
+
+/** A short copy of a raw supplier record for the dry-run log: long texts cut, long lists trimmed. */
+function shrink(value: unknown, depth = 0): unknown {
+  if (typeof value === "string") return value.length > 140 ? `${value.slice(0, 140)}...` : value;
+  if (Array.isArray(value)) return value.length > 2 ? [...value.slice(0, 2).map((v) => shrink(v, depth + 1)), `...(+${value.length - 2} more)`] : value.map((v) => shrink(v, depth + 1));
+  if (value && typeof value === "object") return depth >= 4 ? "{...}" : Object.fromEntries(Object.entries(value).map(([k, v]) => [k, shrink(v, depth + 1)]));
+  return value;
 }
 
 const top = <K extends string | number>(map: Map<K, number>, n = 25) => [...map.entries()].sort((a, b) => b[1] - a[1]).slice(0, n);
@@ -74,34 +81,32 @@ async function main(): Promise<void> {
     return;
   }
 
-  const supplier: SupplierConfig = {
-    baseUrl: optionalEnv("SUPPLIER_API_BASE_URL", "https://mohasagor.com.bd/api/reseller"),
-    apiKey: requireEnv("SUPPLIER_API_KEY"),
-    secretKey: requireEnv("SUPPLIER_SECRET_KEY"),
-  };
-  const imageBase = optionalEnv("SUPPLIER_IMAGE_BASE_URL") || new URL(supplier.baseUrl).origin;
-  const statusList = optionalEnv("SUPPLIER_ACTIVE_STATUSES")
-    .split(",")
-    .map((s) => Number.parseInt(s.trim(), 10))
-    .filter(Number.isFinite);
   const maxImages = envInt("IMAGE_MAX_PER_PRODUCT", 4);
   const imageBudget = envInt("IMAGE_BUDGET_PER_RUN", 1500);
   const mirrorEnabled = envBool("MIRROR_IMAGES", true);
-  const categoryNames = readConfig<string>("config/categories.json");
-  const variantLabels = readConfig<VariantLabel>("config/variants.json");
 
   const db = dryRun ? null : adminClient();
   let runId: number | null = null;
 
   try {
+    const adapter = createAdapter(supplierSlug); // reads this supplier's keys; a missing one stops the run with a clear message
+    const imageBase = adapter.imageBase;
+    const categoryNames = readConfig<string>(adapter.categoryConfig);
+    const variantLabels = adapter.variantConfig ? readConfig<VariantLabel>(adapter.variantConfig) : {};
     const supplierRow = db ? await store.loadSupplier(db, supplierSlug) : null;
     if (supplierRow && !supplierRow.isActive) {
       console.log(`Supplier "${supplierSlug}" is switched off in the suppliers table (is_active = false). Nothing to do.`);
       return;
     }
     if (db && supplierRow) runId = await store.startRun(db, mode === "full" ? "full" : "stock", supplierRow.id);
-    console.log(`Sync started: supplier=${supplierSlug}, mode=${mode}${dryRun ? " (dry run, nothing is written)" : ""}`);
-    const fetched = await fetchAllProducts(supplier);
+    // A quick run of a supplier that supports it asks only for what changed since the last good run (15 minutes of overlap).
+    let updatedSince: string | null = null;
+    if (db && supplierRow && adapter.incremental && mode === "quick") {
+      const last = await store.lastSuccessfulRunStart(db, supplierRow.id);
+      if (last) updatedSince = formatSince(new Date(new Date(last).getTime() - 15 * 60_000));
+    }
+    console.log(`Sync started: supplier=${supplierSlug}, mode=${mode}${dryRun ? " (dry run, nothing is written)" : ""}${updatedSince ? `, only changes since ${updatedSince}` : ""}`);
+    const fetched = await adapter.fetchProducts({ updatedSince });
     console.log(`Fetched ${fetched.products.length} products from ${fetched.pagesFetched} page(s), shape=${fetched.shape}, last_page=${fetched.lastPage ?? "not found"}, complete=${fetched.complete}`);
 
     // Normalize and collect facts about the real response (the docs do not describe every field)
@@ -115,14 +120,18 @@ async function main(): Promise<void> {
     const unmappedVariants = new Map<number, Tally>();
     let invalid = 0;
     let stockFieldDetected = false;
-    const normalized = [];
+    const normalized: NormalizedProduct[] = [];
+    const rawById = new Map<number, RawProduct>();
+    const feedCategoryNames = new Map<number, string>();
     for (const raw of fetched.products) {
       Object.keys(raw).forEach((k) => productKeys.add(k));
-      const n = normalizeProduct(raw);
+      const n = adapter.normalize(raw);
       if (!n) {
         invalid++;
         continue;
       }
+      rawById.set(n.supplierProductId, raw);
+      if (n.supplierCategoryId !== null && n.categoryName && !feedCategoryNames.has(n.supplierCategoryId)) feedCategoryNames.set(n.supplierCategoryId, n.categoryName);
       if (n.supplierStatus !== null) bump(statusCounts, n.supplierStatus);
       else if (n.statusText !== null) bump(statusCounts, n.statusText);
       if (n.stockQty !== null || n.stockAvailable !== null) stockFieldDetected = true;
@@ -133,17 +142,19 @@ async function main(): Promise<void> {
       normalized.push(n);
     }
 
-    const categoryIds = db && supplierRow ? await store.ensureCategories(db, supplierRow.id, seenCategories, categoryNames) : new Map<number, number>();
+    const categoryIds = db && supplierRow ? await store.ensureCategories(db, supplierRow.id, seenCategories, categoryNames, adapter.slug === "mohasagor" ? undefined : feedCategoryNames) : new Map<number, number>();
     const rules: Map<number, PricingRule> = db ? await store.loadPricingRules(db) : new Map();
     const ctx: PrepareContext = {
       categoryIds,
       rules,
       variantLabels,
-      activeStatuses: statusList.length > 0 ? new Set(statusList) : null,
+      activeStatuses: adapter.activeStatuses,
       maxImages,
       policy: readEnvPolicy(),
     };
-    const prepared = normalized.map((n) => prepareProduct(n, ctx));
+    const listPrepared = normalized.map((n) => prepareProduct(n, ctx));
+    // For a supplier with a detail step the hash is built from the list row (plus its updated_at), so we know what changed without a request per product.
+    const prepared = adapter.detail ? listPrepared.map((p) => ({ ...p, hash: adapter.detail!.listHash(p.hash, rawById.get(p.supplierProductId) ?? {}) })) : listPrepared;
     inStockCount = prepared.filter((p) => p.row.in_stock).length;
     const noPrice = prepared.filter((p) => p.row.selling_price === null).length;
     prepared.forEach((p) => p.unmappedVariantIds.forEach((id) => tally(unmappedVariants, id, p.row.name)));
@@ -171,29 +182,45 @@ async function main(): Promise<void> {
       withVariants,
       inStockCount,
       noPrice,
+      updatedSince,
+      ...(adapter.diagnostics ? { diagnostics: adapter.diagnostics(fetched.products) } : {}),
     };
     const readable = [
       `Products: ${prepared.length} (skipped invalid: ${invalid}), pages: ${fetched.pagesFetched}, complete: ${fetched.complete}`,
       `Status values: ${top(statusCounts).map(([k, v]) => `${k} x${v}`).join(", ") || "none"}; stock field found: ${stockFieldDetected}`,
       `With images: ${withImages}, with variants: ${withVariants}, in stock: ${inStockCount}, without a price: ${noPrice}, price fixed because it was below cost: ${priceFixedBelowCost}`,
       `Categories in the feed: ${top(categoryNamesSeen).map(([k, v]) => `${k} x${v}`).join(", ") || "none"}`,
+      ...(adapter.diagnostics ? [`Checks on the feed: ${JSON.stringify(stats.diagnostics)}`] : []),
       `Categories needing a name:`,
-      ...topTally(unmappedCategories).map((c) => `  id ${c.id} (${c.products} products) e.g. ${c.examples.join(" | ")}`),
+      ...topTally(unmappedCategories).map((c) => `  id ${c.id}${feedCategoryNames.get(c.id) ? ` "${feedCategoryNames.get(c.id)}"` : ""} (${c.products} products) e.g. ${c.examples.join(" | ")}`),
       `Variants needing a label:`,
       ...topTally(unmappedVariants, 15).map((v) => `  id ${v.id} (${v.products} products) e.g. ${v.examples.join(" | ")}`),
     ].join("\n");
 
     if (!db || runId === null || !supplierRow) {
       const sample = prepared.slice(0, 3).map((p) => ({ id: p.supplierProductId, slug: p.candidateSlug, ...p.row, description_html: p.row.description_html ? "(present)" : null, images: p.imagePaths.length, variants: p.variants.length }));
+      let detailSample: unknown = null;
+      if (adapter.detail && prepared.length > 0) {
+        try {
+          const first = prepared[0].supplierProductId;
+          const detail = await adapter.detail.fetch(first);
+          if (detail) {
+            const merged = adapter.normalize(adapter.detail.merge(rawById.get(first) ?? {}, detail));
+            detailSample = { productId: first, detailKeys: Object.keys(detail).sort(), raw: shrink(detail), afterMerge: merged ? { images: merged.imagePaths.length, hasDescription: Boolean(merged.descriptionHtml), variants: merged.namedVariants.length } : null };
+          } else detailSample = { productId: first, note: "detail request returned nothing (404 or unreadable body)" };
+        } catch (e) {
+          detailSample = { error: e instanceof Error ? e.message : String(e) };
+        }
+      }
       console.log(readable);
-      console.log(JSON.stringify({ stats, sample }, null, 2));
+      console.log(JSON.stringify({ stats, sample, rawListSample: shrink(fetched.products[0] ?? null), detailSample }, null, 2));
       if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `### Dry run\n\n\`\`\`\n${readable}\n\`\`\`\n`);
       return;
     }
 
     // Diff against what is already in the database
     const existing = await store.loadExistingProducts(db, supplierRow.id);
-    const toWrite: PreparedProduct[] = [];
+    let toWrite: PreparedProduct[] = [];
     let created = 0;
     let updated = 0;
     let unchanged = 0;
@@ -208,6 +235,27 @@ async function main(): Promise<void> {
       } else unchanged++;
     }
 
+    // Detail step (Dropbazar): the list row has no gallery or description, so new and changed products get one extra request each.
+    // The safety rules (nothing already saved is wiped, failed ones are retried next run) live in enrich.ts.
+    let detailFetched = 0;
+    let detailFailed = 0;
+    let detailPending = 0;
+    if (adapter.detail && toWrite.length > 0) {
+      const enriched = await enrichWithDetail({
+        toWrite,
+        existingIds: new Set(existing.keys()),
+        rawById,
+        detail: adapter.detail,
+        normalize: adapter.normalize,
+        prepare: (n) => prepareProduct(n, ctx),
+      });
+      toWrite = enriched.kept;
+      detailFetched = enriched.fetched;
+      detailFailed = enriched.failed;
+      detailPending = enriched.pending;
+      updated -= enriched.skippedExisting;
+    }
+
     const usedSlugs = await store.loadUsedSlugs(db); // slugs of every supplier, not just this one
     const existingImages = await store.loadImages(db, toWrite.flatMap((p) => existing.get(p.supplierProductId)?.id ?? []));
     const items: store.WriteItem[] = toWrite.map((p) => {
@@ -218,7 +266,7 @@ async function main(): Promise<void> {
         while (usedSlugs.has(slug)) slug += "-x";
         usedSlugs.add(slug);
       }
-      return { prepared: p, slug, thumbnailUrl: thumbFor(p, ex ? existingImages.get(ex.id) : undefined, imageBase) };
+      return { prepared: p, slug, thumbnailUrl: thumbFor(p, ex ? existingImages.get(ex.id) : undefined, imageBase), hideOnCreate: !ex && !adapter.newProductsVisible };
     });
 
     const idMap = await store.upsertProducts(db, supplierRow.id, items);
@@ -255,9 +303,12 @@ async function main(): Promise<void> {
     const problems: string[] = [];
     if (!fetched.complete) problems.push(`Supplier feed incomplete: ${fetched.error ?? "unknown reason"}`);
     if (hideBlocked) problems.push(`Skipped hiding ${missing.length} missing products because the feed looks incomplete`);
+    // A run with unread details is "partial", so the next incremental read starts from an older good run and misses nothing.
+    if (detailFailed > 0) problems.push(`Detail not read for ${detailFailed} product(s); changed ones were left as they are, new ones are pending, all retried next run`);
+    else if (detailPending > 0) problems.push(`${detailPending} new product(s) are waiting for their detail (over the per-run budget); the next run continues`);
     const status = problems.length > 0 ? "partial" : "success";
 
-    Object.assign(stats, { created, updated, unchanged, discontinued, imagesMirrored: mirrored, imagesFailed: failedImages, imagesPending: pendingLeft, seconds: Math.round((Date.now() - startedAt) / 1000) });
+    Object.assign(stats, { detailFetched, detailFailed, detailPending, hiddenOnCreate: adapter.newProductsVisible ? 0 : created, created, updated, unchanged, discontinued, imagesMirrored: mirrored, imagesFailed: failedImages, imagesPending: pendingLeft, seconds: Math.round((Date.now() - startedAt) / 1000) });
     await store.finishRun(db, runId, {
       status,
       pages_fetched: fetched.pagesFetched,
@@ -269,7 +320,7 @@ async function main(): Promise<void> {
       stats,
     });
 
-    const summary = `MELVORA BD sync (${mode}, ${supplierSlug}) ${status}: seen ${prepared.length}, new ${created}, updated ${updated}, discontinued ${discontinued}, images mirrored ${mirrored}, pending ${pendingLeft}.${problems.length ? ` ${problems.join("; ")}` : ""}`;
+    const summary = `MELVORA BD sync (${mode}, ${supplierSlug}) ${status}: seen ${prepared.length}, new ${created}, updated ${updated}, discontinued ${discontinued}, images mirrored ${mirrored}, pending ${pendingLeft}${adapter.detail ? `, details read ${detailFetched}` : ""}${!adapter.newProductsVisible && created > 0 ? `, ${created} new created hidden` : ""}.${problems.length ? ` ${problems.join("; ")}` : ""}`;
     console.log(summary);
     console.log(readable);
     console.log(JSON.stringify(stats, null, 2));

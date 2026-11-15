@@ -29,6 +29,8 @@ export interface PreparedVariant {
   supplier_attribute_id: number | null;
   option_name: string | null;
   option_value: string | null;
+  /** Only set when the supplier reports stock per variant; left out otherwise (the writer then uses true). */
+  in_stock?: boolean;
 }
 
 export interface PreparedProduct {
@@ -71,7 +73,7 @@ export function prepareProduct(n: NormalizedProduct, ctx: PrepareContext): Prepa
   const unmapped: number[] = [];
   const variants: PreparedVariant[] =
     n.namedVariants.length > 0
-      ? n.namedVariants.map((v) => ({ supplier_variant_id: v.id, supplier_attribute_id: null, option_name: v.name, option_value: v.value }))
+      ? n.namedVariants.map((v) => ({ supplier_variant_id: v.id, supplier_attribute_id: null, option_name: v.name, option_value: v.value, ...(v.inStock === undefined ? {} : { in_stock: v.inStock }) }))
       : n.variantIds.map((id) => {
           const label = ctx.variantLabels[String(id)];
           if (!label) unmapped.push(id);

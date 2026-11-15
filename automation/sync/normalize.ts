@@ -20,7 +20,7 @@ export interface NormalizedProduct {
   /** The live feed sends the category as a name (no id). */
   categoryName: string | null;
   /** Variants that already carry their own attribute and value, such as Color / White. */
-  namedVariants: { id: number; name: string; value: string }[];
+  namedVariants: { id: number; name: string; value: string; /** Only when the supplier reports stock per variant (Dropbazar). */ inStock?: boolean }[];
   /** Raw text status such as \"active\", when the feed does not send a number. */
   statusText: string | null;
   /** From stock_status when the feed sends one. null = unknown, fall back to the stock quantity. */

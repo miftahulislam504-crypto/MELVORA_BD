@@ -86,7 +86,14 @@ export async function loadPricingRules(db: Db): Promise<Map<number, PricingRule>
 }
 
 /** Make sure every supplier category exists. Named ones (config/categories.json) are visible; unnamed ones stay hidden. */
-export async function ensureCategories(db: Db, supplierId: number, seen: Iterable<number>, names: Record<string, string>): Promise<Map<number, number>> {
+export async function ensureCategories(
+  db: Db,
+  supplierId: number,
+  seen: Iterable<number>,
+  names: Record<string, string>,
+  /** Names the supplier itself sends. Only used to label categories that stay hidden (not named in the config file). */
+  feedNames?: Map<number, string>,
+): Promise<Map<number, number>> {
   const { data, error } = await db.from("categories").select("id, supplier_id, supplier_category_id, name, slug");
   fail("Loading categories", error);
   const rows = (data ?? []) as { id: number; supplier_id: number | null; supplier_category_id: number | null; name: string; slug: string }[];
@@ -109,7 +116,12 @@ export async function ensureCategories(db: Db, supplierId: number, seen: Iterabl
         writes.push({ supplier_id: supplierId, supplier_category_id: id, name, slug: row?.slug ?? unique(slugify(name) || `category-${id}`, id), is_visible: true });
       }
     } else if (!row) {
-      writes.push({ supplier_id: supplierId, supplier_category_id: id, name: `Category ${id}`, slug: unique(`category-${id}`, id), is_visible: false });
+      const feedName = feedNames?.get(id)?.trim();
+      writes.push(
+        feedName
+          ? { supplier_id: supplierId, supplier_category_id: id, name: feedName, slug: unique(slugify(feedName) || `category-${id}`, id), is_visible: false }
+          : { supplier_id: supplierId, supplier_category_id: id, name: `Category ${id}`, slug: unique(`category-${id}`, id), is_visible: false },
+      );
     }
   }
   if (writes.length > 0) {
@@ -145,25 +157,32 @@ export interface WriteItem {
   prepared: PreparedProduct;
   slug: string;
   thumbnailUrl: string | null;
+  /** Set only for products that do not exist yet: they are created hidden (is_visible = false, hidden_reason = manual). */
+  hideOnCreate?: boolean;
 }
 
 /** Insert or update products; returns supplier id -> our product id. */
 export async function upsertProducts(db: Db, supplierId: number, items: WriteItem[]): Promise<Map<number, string>> {
   const ids = new Map<number, string>();
   const now = new Date().toISOString();
-  for (const batch of chunk(items, 200)) {
-    const rows = batch.map(({ prepared, slug, thumbnailUrl }) => ({
-      supplier_id: supplierId,
-      supplier_product_id: prepared.supplierProductId,
-      slug,
-      ...prepared.row,
-      thumbnail_url: thumbnailUrl,
-      content_hash: prepared.hash,
-      last_synced_at: now,
-    }));
-    const { data, error } = await db.from("products").upsert(rows, { onConflict: "supplier_id,supplier_product_id" }).select("id, supplier_product_id");
-    fail("Saving products", error);
-    for (const r of (data ?? []) as { id: string; supplier_product_id: number }[]) ids.set(r.supplier_product_id, r.id);
+  // Two passes: rows must not mix different columns in one upsert (missing ones would be written as null).
+  // Existing products never get is_visible touched; only brand-new ones can start hidden.
+  for (const hidden of [false, true]) {
+    for (const batch of chunk(items.filter((i) => Boolean(i.hideOnCreate) === hidden), 200)) {
+      const rows = batch.map(({ prepared, slug, thumbnailUrl }) => ({
+        supplier_id: supplierId,
+        supplier_product_id: prepared.supplierProductId,
+        slug,
+        ...prepared.row,
+        thumbnail_url: thumbnailUrl,
+        content_hash: prepared.hash,
+        last_synced_at: now,
+        ...(hidden ? { is_visible: false, hidden_reason: "manual" } : {}),
+      }));
+      const { data, error } = await db.from("products").upsert(rows, { onConflict: "supplier_id,supplier_product_id" }).select("id, supplier_product_id");
+      fail("Saving products", error);
+      for (const r of (data ?? []) as { id: string; supplier_product_id: number }[]) ids.set(r.supplier_product_id, r.id);
+    }
   }
   return ids;
 }
@@ -173,7 +192,7 @@ export async function replaceVariants(db: Db, items: { productId: string; prepar
     const del = await db.from("product_variants").delete().in("product_id", batch.map((b) => b.productId));
     fail("Clearing variants", del.error);
   }
-  const rows = items.flatMap(({ productId, prepared }) => prepared.variants.map((v) => ({ product_id: productId, ...v, in_stock: true })));
+  const rows = items.flatMap(({ productId, prepared }) => prepared.variants.map((v) => ({ product_id: productId, ...v, in_stock: v.in_stock ?? true })));
   for (const batch of chunk(rows, 500)) {
     const ins = await db.from("product_variants").insert(batch);
     fail("Saving variants", ins.error);
@@ -231,6 +250,20 @@ export async function countPendingImages(db: Db): Promise<number> {
   const { count, error } = await db.from("product_images").select("id", { count: "exact", head: true }).eq("is_mirrored", false).lt("mirror_attempts", 3);
   fail("Counting pending images", error);
   return count ?? 0;
+}
+
+/** When the last fully successful run of this supplier started (null if there is none). Incremental reads start from here. */
+export async function lastSuccessfulRunStart(db: Db, supplierId: number): Promise<string | null> {
+  const { data, error } = await db
+    .from("sync_runs")
+    .select("started_at")
+    .eq("supplier_id", supplierId)
+    .eq("status", "success")
+    .order("started_at", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  fail("Reading the last sync run", error);
+  return (data as { started_at: string } | null)?.started_at ?? null;
 }
 
 export async function startRun(db: Db, kind: "full" | "stock", supplierId: number): Promise<number> {

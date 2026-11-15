@@ -23,12 +23,43 @@ export interface ExistingProduct {
   isDiscontinued: boolean;
 }
 
-export async function loadExistingProducts(db: Db): Promise<Map<number, ExistingProduct>> {
+export interface SupplierRow {
+  id: number;
+  slug: string;
+  name: string;
+  isActive: boolean;
+}
+
+/** The supplier row for a slug (mohasagor, dropbazar). Needs migration 0013. */
+export async function loadSupplier(db: Db, slug: string): Promise<SupplierRow> {
+  const { data, error } = await db.from("suppliers").select("id, slug, name, is_active").eq("slug", slug).maybeSingle();
+  fail(`Loading supplier "${slug}" (is migration 0013 applied?)`, error);
+  if (!data) throw new Error(`Supplier "${slug}" is not in the suppliers table. Run supabase/migrations/0013_multi_supplier.sql first.`);
+  const r = data as { id: number; slug: string; name: string; is_active: boolean };
+  return { id: r.id, slug: r.slug, name: r.name, isActive: r.is_active };
+}
+
+/** Every product slug of every supplier. Slugs are unique across the whole shop, so a new product must avoid them all. */
+export async function loadUsedSlugs(db: Db): Promise<Set<string>> {
+  const slugs = new Set<string>();
+  for (let from = 0; ; from += PAGE) {
+    const { data, error } = await db.from("products").select("slug").order("id").range(from, from + PAGE - 1);
+    fail("Loading product slugs", error);
+    const rows = (data ?? []) as { slug: string }[];
+    for (const r of rows) slugs.add(r.slug);
+    if (rows.length < PAGE) break;
+  }
+  return slugs;
+}
+
+/** This supplier's products only, keyed by the supplier's own product id. */
+export async function loadExistingProducts(db: Db, supplierId: number): Promise<Map<number, ExistingProduct>> {
   const map = new Map<number, ExistingProduct>();
   for (let from = 0; ; from += PAGE) {
     const { data, error } = await db
       .from("products")
       .select("id, supplier_product_id, slug, content_hash, is_discontinued")
+      .eq("supplier_id", supplierId)
       .order("supplier_product_id")
       .range(from, from + PAGE - 1);
     fail("Loading existing products", error);
@@ -55,11 +86,12 @@ export async function loadPricingRules(db: Db): Promise<Map<number, PricingRule>
 }
 
 /** Make sure every supplier category exists. Named ones (config/categories.json) are visible; unnamed ones stay hidden. */
-export async function ensureCategories(db: Db, seen: Iterable<number>, names: Record<string, string>): Promise<Map<number, number>> {
-  const { data, error } = await db.from("categories").select("id, supplier_category_id, name, slug");
+export async function ensureCategories(db: Db, supplierId: number, seen: Iterable<number>, names: Record<string, string>): Promise<Map<number, number>> {
+  const { data, error } = await db.from("categories").select("id, supplier_id, supplier_category_id, name, slug");
   fail("Loading categories", error);
-  const rows = (data ?? []) as { id: number; supplier_category_id: number | null; name: string; slug: string }[];
-  const bySupplier = new Map(rows.filter((r) => r.supplier_category_id !== null).map((r) => [r.supplier_category_id as number, r]));
+  const rows = (data ?? []) as { id: number; supplier_id: number | null; supplier_category_id: number | null; name: string; slug: string }[];
+  // Slugs are unique across all categories; the supplier's own category ids only within this supplier.
+  const bySupplier = new Map(rows.filter((r) => r.supplier_id === supplierId && r.supplier_category_id !== null).map((r) => [r.supplier_category_id as number, r]));
   const usedSlugs = new Set(rows.map((r) => r.slug));
   const unique = (base: string, id: number) => {
     let slug = usedSlugs.has(base) ? `${base}-${id}` : base;
@@ -68,23 +100,23 @@ export async function ensureCategories(db: Db, seen: Iterable<number>, names: Re
     return slug;
   };
 
-  const writes: { supplier_category_id: number; name: string; slug: string; is_visible: boolean }[] = [];
+  const writes: { supplier_id: number; supplier_category_id: number; name: string; slug: string; is_visible: boolean }[] = [];
   for (const id of seen) {
     const name = typeof names[String(id)] === "string" ? names[String(id)].trim() : "";
     const row = bySupplier.get(id);
     if (name) {
       if (!row || row.name !== name) {
-        writes.push({ supplier_category_id: id, name, slug: row?.slug ?? unique(slugify(name) || `category-${id}`, id), is_visible: true });
+        writes.push({ supplier_id: supplierId, supplier_category_id: id, name, slug: row?.slug ?? unique(slugify(name) || `category-${id}`, id), is_visible: true });
       }
     } else if (!row) {
-      writes.push({ supplier_category_id: id, name: `Category ${id}`, slug: unique(`category-${id}`, id), is_visible: false });
+      writes.push({ supplier_id: supplierId, supplier_category_id: id, name: `Category ${id}`, slug: unique(`category-${id}`, id), is_visible: false });
     }
   }
   if (writes.length > 0) {
-    const res = await db.from("categories").upsert(writes, { onConflict: "supplier_category_id" });
+    const res = await db.from("categories").upsert(writes, { onConflict: "supplier_id,supplier_category_id" });
     fail("Saving categories", res.error);
   }
-  const after = await db.from("categories").select("id, supplier_category_id").not("supplier_category_id", "is", null);
+  const after = await db.from("categories").select("id, supplier_category_id").eq("supplier_id", supplierId).not("supplier_category_id", "is", null);
   fail("Reloading categories", after.error);
   return new Map(((after.data ?? []) as { id: number; supplier_category_id: number }[]).map((r) => [r.supplier_category_id, r.id]));
 }
@@ -116,11 +148,12 @@ export interface WriteItem {
 }
 
 /** Insert or update products; returns supplier id -> our product id. */
-export async function upsertProducts(db: Db, items: WriteItem[]): Promise<Map<number, string>> {
+export async function upsertProducts(db: Db, supplierId: number, items: WriteItem[]): Promise<Map<number, string>> {
   const ids = new Map<number, string>();
   const now = new Date().toISOString();
   for (const batch of chunk(items, 200)) {
     const rows = batch.map(({ prepared, slug, thumbnailUrl }) => ({
+      supplier_id: supplierId,
       supplier_product_id: prepared.supplierProductId,
       slug,
       ...prepared.row,
@@ -128,7 +161,7 @@ export async function upsertProducts(db: Db, items: WriteItem[]): Promise<Map<nu
       content_hash: prepared.hash,
       last_synced_at: now,
     }));
-    const { data, error } = await db.from("products").upsert(rows, { onConflict: "supplier_product_id" }).select("id, supplier_product_id");
+    const { data, error } = await db.from("products").upsert(rows, { onConflict: "supplier_id,supplier_product_id" }).select("id, supplier_product_id");
     fail("Saving products", error);
     for (const r of (data ?? []) as { id: string; supplier_product_id: number }[]) ids.set(r.supplier_product_id, r.id);
   }
@@ -174,9 +207,9 @@ export async function reconcileImages(
   for (const r of reorders) fail("Reordering images", (await db.from("product_images").update({ sort_order: r.sort_order }).eq("id", r.id)).error);
 }
 
-export async function markDiscontinued(db: Db, supplierIds: number[]): Promise<void> {
-  for (const batch of chunk(supplierIds, 200)) {
-    fail("Marking discontinued", (await db.from("products").update({ is_discontinued: true, in_stock: false }).in("supplier_product_id", batch)).error);
+export async function markDiscontinued(db: Db, supplierId: number, supplierProductIds: number[]): Promise<void> {
+  for (const batch of chunk(supplierProductIds, 200)) {
+    fail("Marking discontinued", (await db.from("products").update({ is_discontinued: true, in_stock: false }).eq("supplier_id", supplierId).in("supplier_product_id", batch)).error);
   }
 }
 
@@ -200,8 +233,8 @@ export async function countPendingImages(db: Db): Promise<number> {
   return count ?? 0;
 }
 
-export async function startRun(db: Db, kind: "full" | "stock"): Promise<number> {
-  const { data, error } = await db.from("sync_runs").insert({ kind, status: "running" }).select("id").single();
+export async function startRun(db: Db, kind: "full" | "stock", supplierId: number): Promise<number> {
+  const { data, error } = await db.from("sync_runs").insert({ kind, status: "running", supplier_id: supplierId }).select("id").single();
   fail("Starting sync log", error);
   return (data as { id: number }).id;
 }

@@ -12,10 +12,14 @@ import { fetchAllProducts, type SupplierConfig } from "./supplier";
 
 type Mode = "full" | "quick";
 
-function parseArgs(argv: string[]): { mode: Mode; dryRun: boolean } {
+function parseArgs(argv: string[]): { mode: Mode; dryRun: boolean; supplierSlug: string } {
   const modeArg = argv.find((a) => a.startsWith("--mode="))?.split("=")[1];
-  return { mode: modeArg === "full" ? "full" : "quick", dryRun: argv.includes("--dry-run") };
+  const supplierArg = argv.find((a) => a.startsWith("--supplier="))?.split("=")[1]?.trim().toLowerCase();
+  return { mode: modeArg === "full" ? "full" : "quick", dryRun: argv.includes("--dry-run"), supplierSlug: supplierArg || "mohasagor" };
 }
+
+/** Suppliers that have a sync adapter. Dropbazar is added in the next phase. */
+const SYNCABLE_SUPPLIERS = ["mohasagor"];
 
 /** Read a config JSON file; keys starting with "_" (help text) are ignored. */
 function readConfig<T>(path: string): Record<string, T> {
@@ -62,8 +66,13 @@ function thumbFor(p: PreparedProduct, images: store.ImageRow[] | undefined, imag
 
 async function main(): Promise<void> {
   loadLocalEnv();
-  const { mode, dryRun } = parseArgs(process.argv.slice(2));
+  const { mode, dryRun, supplierSlug } = parseArgs(process.argv.slice(2));
   const startedAt = Date.now();
+  if (!SYNCABLE_SUPPLIERS.includes(supplierSlug)) {
+    console.error(`Supplier "${supplierSlug}" cannot be synced yet. Available: ${SYNCABLE_SUPPLIERS.join(", ")}.`);
+    process.exitCode = 1;
+    return;
+  }
 
   const supplier: SupplierConfig = {
     baseUrl: optionalEnv("SUPPLIER_API_BASE_URL", "https://mohasagor.com.bd/api/reseller"),
@@ -82,10 +91,16 @@ async function main(): Promise<void> {
   const variantLabels = readConfig<VariantLabel>("config/variants.json");
 
   const db = dryRun ? null : adminClient();
-  const runId = db ? await store.startRun(db, mode === "full" ? "full" : "stock") : null;
+  let runId: number | null = null;
 
   try {
-    console.log(`Sync started: mode=${mode}${dryRun ? " (dry run, nothing is written)" : ""}`);
+    const supplierRow = db ? await store.loadSupplier(db, supplierSlug) : null;
+    if (supplierRow && !supplierRow.isActive) {
+      console.log(`Supplier "${supplierSlug}" is switched off in the suppliers table (is_active = false). Nothing to do.`);
+      return;
+    }
+    if (db && supplierRow) runId = await store.startRun(db, mode === "full" ? "full" : "stock", supplierRow.id);
+    console.log(`Sync started: supplier=${supplierSlug}, mode=${mode}${dryRun ? " (dry run, nothing is written)" : ""}`);
     const fetched = await fetchAllProducts(supplier);
     console.log(`Fetched ${fetched.products.length} products from ${fetched.pagesFetched} page(s), shape=${fetched.shape}, last_page=${fetched.lastPage ?? "not found"}, complete=${fetched.complete}`);
 
@@ -118,7 +133,7 @@ async function main(): Promise<void> {
       normalized.push(n);
     }
 
-    const categoryIds = db ? await store.ensureCategories(db, seenCategories, categoryNames) : new Map<number, number>();
+    const categoryIds = db && supplierRow ? await store.ensureCategories(db, supplierRow.id, seenCategories, categoryNames) : new Map<number, number>();
     const rules: Map<number, PricingRule> = db ? await store.loadPricingRules(db) : new Map();
     const ctx: PrepareContext = {
       categoryIds,
@@ -168,7 +183,7 @@ async function main(): Promise<void> {
       ...topTally(unmappedVariants, 15).map((v) => `  id ${v.id} (${v.products} products) e.g. ${v.examples.join(" | ")}`),
     ].join("\n");
 
-    if (!db || runId === null) {
+    if (!db || runId === null || !supplierRow) {
       const sample = prepared.slice(0, 3).map((p) => ({ id: p.supplierProductId, slug: p.candidateSlug, ...p.row, description_html: p.row.description_html ? "(present)" : null, images: p.imagePaths.length, variants: p.variants.length }));
       console.log(readable);
       console.log(JSON.stringify({ stats, sample }, null, 2));
@@ -177,7 +192,7 @@ async function main(): Promise<void> {
     }
 
     // Diff against what is already in the database
-    const existing = await store.loadExistingProducts(db);
+    const existing = await store.loadExistingProducts(db, supplierRow.id);
     const toWrite: PreparedProduct[] = [];
     let created = 0;
     let updated = 0;
@@ -193,7 +208,7 @@ async function main(): Promise<void> {
       } else unchanged++;
     }
 
-    const usedSlugs = new Set([...existing.values()].map((e) => e.slug));
+    const usedSlugs = await store.loadUsedSlugs(db); // slugs of every supplier, not just this one
     const existingImages = await store.loadImages(db, toWrite.flatMap((p) => existing.get(p.supplierProductId)?.id ?? []));
     const items: store.WriteItem[] = toWrite.map((p) => {
       const ex = existing.get(p.supplierProductId);
@@ -206,7 +221,7 @@ async function main(): Promise<void> {
       return { prepared: p, slug, thumbnailUrl: thumbFor(p, ex ? existingImages.get(ex.id) : undefined, imageBase) };
     });
 
-    const idMap = await store.upsertProducts(db, items);
+    const idMap = await store.upsertProducts(db, supplierRow.id, items);
     const written = toWrite.flatMap((p) => {
       const productId = idMap.get(p.supplierProductId);
       return productId ? [{ productId, prepared: p }] : [];
@@ -221,7 +236,7 @@ async function main(): Promise<void> {
     const allowHide = shouldDiscontinueMissing({ mode, complete: fetched.complete, seenCount: seenIds.size, knownActiveCount: knownActive.length });
     let discontinued = 0;
     if (allowHide && missing.length > 0) {
-      await store.markDiscontinued(db, missing);
+      await store.markDiscontinued(db, supplierRow.id, missing);
       discontinued = missing.length;
     }
     const hideBlocked = mode === "full" && !allowHide && missing.length > 0;
@@ -254,7 +269,7 @@ async function main(): Promise<void> {
       stats,
     });
 
-    const summary = `MELVORA BD sync (${mode}) ${status}: seen ${prepared.length}, new ${created}, updated ${updated}, discontinued ${discontinued}, images mirrored ${mirrored}, pending ${pendingLeft}.${problems.length ? ` ${problems.join("; ")}` : ""}`;
+    const summary = `MELVORA BD sync (${mode}, ${supplierSlug}) ${status}: seen ${prepared.length}, new ${created}, updated ${updated}, discontinued ${discontinued}, images mirrored ${mirrored}, pending ${pendingLeft}.${problems.length ? ` ${problems.join("; ")}` : ""}`;
     console.log(summary);
     console.log(readable);
     console.log(JSON.stringify(stats, null, 2));
@@ -264,7 +279,7 @@ async function main(): Promise<void> {
     const message = error instanceof Error ? error.message : String(error);
     console.error(`Sync failed: ${message}`);
     if (db && runId !== null) await store.finishRun(db, runId, { status: "failed", error: message }).catch(() => undefined);
-    await notifyAdmin(`MELVORA BD sync (${mode}) FAILED: ${message}. Existing catalog data was kept.`);
+    await notifyAdmin(`MELVORA BD sync (${mode}, ${supplierSlug}) FAILED: ${message}. Existing catalog data was kept.`);
     process.exitCode = 1;
   }
 }

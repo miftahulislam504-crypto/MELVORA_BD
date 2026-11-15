@@ -1,0 +1,56 @@
+name: Dropbazar sync
+
+on:
+  schedule:
+    - cron: "30 20 * * *"               # full sync, 02:30 Bangladesh time
+    - cron: "10 1,5,9,13,17,21 * * *"   # quick sync every 4 hours (only what changed since the last good run)
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "dry-run (reads Dropbazar only, writes nothing), quick, or full"
+        type: choice
+        options: [dry-run, quick, full]
+        default: dry-run
+
+concurrency:
+  group: supplier-sync-dropbazar
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    # Manual runs always work. Scheduled runs start only after you set the repository variable
+    # DROPBAZAR_SYNC_ENABLED = true (Settings > Secrets and variables > Actions > Variables), which you do after a good dry run.
+    if: github.event_name == 'workflow_dispatch' || vars.DROPBAZAR_SYNC_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Pick mode
+        id: mode
+        run: |
+          if [ "${{ github.event_name }}" = "schedule" ]; then
+            if [ "${{ github.event.schedule }}" = "30 20 * * *" ]; then echo "args=--mode=full" >> "$GITHUB_OUTPUT"; else echo "args=--mode=quick" >> "$GITHUB_OUTPUT"; fi
+          elif [ "${{ inputs.mode }}" = "dry-run" ]; then
+            echo "args=--mode=full --dry-run" >> "$GITHUB_OUTPUT"
+          else
+            echo "args=--mode=${{ inputs.mode }}" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Run sync
+        run: npm run sync -- --supplier=dropbazar ${{ steps.mode.outputs.args }}
+        env:
+          NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          DROPBAZAR_API_TOKEN: ${{ secrets.DROPBAZAR_API_TOKEN }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_ADMIN_CHAT_ID: ${{ secrets.TELEGRAM_ADMIN_CHAT_ID }}
+          # Optional tuning, set as repository Variables (empty = default). See .env.example.
+          DROPBAZAR_NEW_VISIBLE: ${{ vars.DROPBAZAR_NEW_VISIBLE }}
+          DROPBAZAR_FETCH_DETAIL: ${{ vars.DROPBAZAR_FETCH_DETAIL }}
+          DROPBAZAR_DETAIL_BUDGET: ${{ vars.DROPBAZAR_DETAIL_BUDGET }}
+          IMAGE_MAX_PER_PRODUCT: ${{ vars.IMAGE_MAX_PER_PRODUCT }}
+          IMAGE_BUDGET_PER_RUN: ${{ vars.IMAGE_BUDGET_PER_RUN }}

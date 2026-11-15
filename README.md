@@ -279,3 +279,15 @@ Mohasagor-এর title ও description সব reseller-এর একই, তা�
 **হাতে চালাতে:** `npm run seo:content:dry`, `npm run seo:content -- --limit=100`, `npm run seo:content -- --product=MS-4821` (একটা প্রোডাক্ট, আগে লেখা থাকলেও আবার লেখে)। কোড `automation/seo/` ও `src/lib/ai/product-content.ts`।
 
 **মনে রাখবেন:** Gemini ও OpenRouter-এর free plan-এ prompt training-এ ব্যবহার হতে পারে। এখানে শুধু প্রোডাক্টের লেখা ও ছবি যায়, কোনো customer data নয়। Free plan-এর per-minute limit-এর জন্য প্রতি প্রোডাক্টের মাঝে ৫ সেকেন্ড বিরতি থাকে (`SEO_DELAY_MS`, `SEO_BATCH` env দিয়ে বদলানো যায়)।
+
+
+## Multi-supplier, Phase 0: ভিত্তি (Mohasagor + পরে Dropbazar)
+
+একাধিক supplier সামলানোর জন্য database ও sync-এর ভিত্তি। এই ধাপে customer বা admin-এর কিছু বদলায় না, Mohasagor আগের মতোই চলে। কোড `automation/sync/db.ts`, `automation/sync/run.ts`, আর `supabase/migrations/0013_multi_supplier.sql`।
+
+1. **আগে migration, পরে কোড।** Supabase SQL Editor-এ `0013_multi_supplier.sql` run করুন (0012-এর পরে), তারপর নতুন কোড GitHub-এ দিন। উল্টো করলে sync `suppliers` টেবিল পাবে না এবং থামবে (পুরোনো catalog অক্ষত থাকে)। দুইবার run করলেও ক্ষতি নেই।
+2. **কী বদলাল:** `suppliers` টেবিল (mohasagor, dropbazar); `products`, `categories`, `sync_runs`, `order_items`-এ `supplier_id`; supplier-এর product id এখন শুধু ওই supplier-এর মধ্যে unique; আর নতুন `supplier_orders` টেবিল, যেখানে অর্ডারের প্রতি supplier-এর জন্য একটা সারি থাকবে।
+3. আগের সব product, category ও অর্ডার নিজে থেকে Mohasagor-এর সাথে জুড়ে যায়। পুরোনো অর্ডারের `supplier_order_ref` ও `tracking_code` `supplier_orders`-এ কপি হয় (মূল `orders` কলাম যেমন ছিল তেমনই থাকে, admin পেজ এখনো সেটাই ব্যবহার করে)। নতুন অর্ডারে `supplier_orders` সারি নিজে তৈরি হয় (trigger), `create_order` বদলাতে হয়নি।
+4. Sync এখন `--supplier=mohasagor` নেয় (না দিলে এটাই)। `dropbazar` দিলে "cannot be synced yet" বলে থামে; সেটা পরের ধাপে।
+5. **যাচাই:** migration-এর পর Actions > Supplier sync > `dry-run`, তারপর `quick`। Log-এ `supplier=mohasagor` দেখাবে, আর নতুন product সংখ্যা 0 বা খুব কম হওয়া উচিত (আগের সব product চিনতে পারলে)। Supabase-এ `select slug, auto_order from suppliers;` দিয়ে দুটো সারি দেখুন।
+6. `suppliers.auto_order` এখন সবার জন্য false। এটা পরের ধাপে API দিয়ে স্বয়ংক্রিয় অর্ডারের switch হবে।

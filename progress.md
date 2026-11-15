@@ -403,3 +403,15 @@ Your steps (pending), in this order:
 - Not verified: no real provider was called (the sandbox cannot reach them), so Bengali quality and whether `gemini-flash-latest` accepts the picture request on your plan are untested. The migration was not run on a real PostgreSQL this phase
 - Not done: search still matches the supplier name only (the `search` column is built from `name`); the Messenger/comment bot and the supplier order queue keep showing the supplier name; there is no admin screen to edit or lock a generated text (edit `products.seo_*` in Supabase; a regeneration overwrites it when the supplier text changes)
 
+
+## Multi-supplier Phase 0: foundation (Mohasagor + Dropbazar plan)
+
+- [x] Migration 0013_multi_supplier.sql: `suppliers` (mohasagor, dropbazar; `is_active`, `auto_order` default false); `supplier_id` on products (not null), categories (null for hand-made ones), sync_runs, order_items; supplier ids are now unique per supplier (`products_supplier_product_uidx`, `categories_supplier_category_uidx`); the old single-column unique constraints are dropped
+- [x] `supplier_orders`: one row per supplier per order (status pending/placed/processing/shipped/delivered/returned/cancelled/refunded/failed, supplier_order_id, supplier_order_ref, tracking, courier, costs, attempts, last_error). RLS on, no policy (service role only)
+- [x] Trigger `order_items_supplier`: fills order_items.supplier_id from the product and creates the supplier_orders row, so `create_order` is unchanged
+- [x] Backfill: existing products/categories/sync runs/order lines belong to mohasagor; existing orders get a supplier_orders row with the status mapped from orders.status and the hand-typed supplier_order_ref / tracking_code copied
+- [x] Sync: `--supplier=<slug>` (default mohasagor); every query and upsert is scoped to the supplier; slugs are checked against all suppliers' products (`loadUsedSlugs`); an inactive supplier is skipped; unknown suppliers exit with a clear message
+- [ ] You: run 0013 in Supabase BEFORE deploying this code, then a dry-run and a quick sync (expect almost no new products)
+- Not verified: no PostgreSQL in the sandbox, so the migration has not been run; typecheck ran only on the changed sync files with stand-ins for missing packages (no errors besides the missing Node types); `npm test` could not run (no node_modules, no network). 13 pure sync tests pass, `prepare.test.ts` needs `sanitize-html`
+- Not changed on purpose: admin screens still use orders.supplier_order_ref / tracking_code; /api/health and the admin sync card still show the latest run of any supplier (per-supplier view comes with the Dropbazar sync); categories.json and variants.json are still one file for Mohasagor; older tests-extra SQL/e2e seeds target the schema before 0013 and insert products without supplier_id, so they only work on a database with migrations up to their own phase
+- Known small exposure: categories are publicly readable (existing policy), so `supplier_id` there is readable like `supplier_category_id` already was; it is only a number

@@ -11,6 +11,11 @@ on:
         type: choice
         options: [quick, full, dry-run]
         default: quick
+      supplier:
+        description: "Which supplier. all = every supplier that has its key set"
+        type: choice
+        options: [all, mohasagor, dropbazar]
+        default: all
 
 concurrency:
   group: supplier-sync
@@ -19,7 +24,9 @@ concurrency:
 jobs:
   sync:
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 120
+    env:
+      DROPBAZAR_API_KEY: ${{ secrets.DROPBAZAR_API_KEY }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -27,23 +34,41 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - name: Pick mode
-        id: mode
+      - name: Pick mode and suppliers
+        id: pick
         run: |
           if [ "${{ github.event_name }}" = "schedule" ]; then
             if [ "${{ github.event.schedule }}" = "0 20 * * *" ]; then echo "args=--mode=full" >> "$GITHUB_OUTPUT"; else echo "args=--mode=quick" >> "$GITHUB_OUTPUT"; fi
+            WANT=all
           elif [ "${{ inputs.mode }}" = "dry-run" ]; then
             echo "args=--mode=full --dry-run" >> "$GITHUB_OUTPUT"
+            WANT="${{ inputs.supplier }}"
           else
             echo "args=--mode=${{ inputs.mode }}" >> "$GITHUB_OUTPUT"
+            WANT="${{ inputs.supplier }}"
           fi
-      - name: Run sync
-        run: npm run sync -- ${{ steps.mode.outputs.args }}
+          # Mohasagor runs for "all" and "mohasagor". DropbazarBD runs when picked, or for "all" when its key exists.
+          if [ "$WANT" = "all" ] || [ "$WANT" = "mohasagor" ]; then echo "mohasagor=true" >> "$GITHUB_OUTPUT"; else echo "mohasagor=false" >> "$GITHUB_OUTPUT"; fi
+          if [ "$WANT" = "dropbazar" ] || { [ "$WANT" = "all" ] && [ -n "$DROPBAZAR_API_KEY" ]; }; then echo "dropbazar=true" >> "$GITHUB_OUTPUT"; else echo "dropbazar=false" >> "$GITHUB_OUTPUT"; fi
+      - name: Run sync (Mohasagor)
+        if: steps.pick.outputs.mohasagor == 'true'
+        run: npm run sync -- ${{ steps.pick.outputs.args }} --supplier=mohasagor
         env:
           NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
           SUPPLIER_API_BASE_URL: ${{ secrets.SUPPLIER_API_BASE_URL }}
           SUPPLIER_API_KEY: ${{ secrets.SUPPLIER_API_KEY }}
           SUPPLIER_SECRET_KEY: ${{ secrets.SUPPLIER_SECRET_KEY }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_ADMIN_CHAT_ID: ${{ secrets.TELEGRAM_ADMIN_CHAT_ID }}
+      - name: Run sync (DropbazarBD)
+        # Runs even when the Mohasagor step failed: one supplier being down must not stop the other.
+        if: ${{ !cancelled() && steps.pick.outputs.dropbazar == 'true' }}
+        run: npm run sync -- ${{ steps.pick.outputs.args }} --supplier=dropbazar
+        env:
+          NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          DROPBAZAR_API_BASE_URL: ${{ secrets.DROPBAZAR_API_BASE_URL }}
+          DROPBAZAR_API_KEY: ${{ secrets.DROPBAZAR_API_KEY }}
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_ADMIN_CHAT_ID: ${{ secrets.TELEGRAM_ADMIN_CHAT_ID }}

@@ -280,29 +280,25 @@ Mohasagor-এর title ও description সব reseller-এর একই, তা�
 
 **মনে রাখবেন:** Gemini ও OpenRouter-এর free plan-এ prompt training-এ ব্যবহার হতে পারে। এখানে শুধু প্রোডাক্টের লেখা ও ছবি যায়, কোনো customer data নয়। Free plan-এর per-minute limit-এর জন্য প্রতি প্রোডাক্টের মাঝে ৫ সেকেন্ড বিরতি থাকে (`SEO_DELAY_MS`, `SEO_BATCH` env দিয়ে বদলানো যায়)।
 
+## Phase 11: একাধিক supplier (Mohasagor + DropbazarBD)
 
-## Multi-supplier, Phase 0: ভিত্তি (Mohasagor + পরে Dropbazar)
+এখন একাধিক supplier থেকে product আনা যায়। প্রতিটি product, category ও sync log কোন supplier-এর সেটা database-এ লেখা থাকে (`suppliers` টেবিল)। আগের সব product আপনাআপনি Mohasagor (supplier 1) হিসেবে থাকে, সাইটে কিছু বদলায় না। কোড: `automation/sync/adapter.ts` (supplier-এর তালিকা), `automation/sync/dropbazar.ts`, `automation/sync/categories.ts`, `supabase/migrations/0013_multi_supplier.sql`।
 
-একাধিক supplier সামলানোর জন্য database ও sync-এর ভিত্তি। এই ধাপে customer বা admin-এর কিছু বদলায় না, Mohasagor আগের মতোই চলে। কোড `automation/sync/db.ts`, `automation/sync/run.ts`, আর `supabase/migrations/0013_multi_supplier.sql`।
+**এই ধাপে যা হয়:** DropbazarBD-র product, দাম, stock, size/colour option ও ছবির লিংক আপনার দোকানে আসে। অর্ডার আগের মতোই queue-র sheet দেখে নিজে দিতে হয়; এক অর্ডারে দুই supplier-এর product থাকলে sheet আলাদা করে দেখায়। DropbazarBD-তে অর্ডার নিজে থেকে পাঠানো (order API) আর status webhook পরের ধাপ (এখনো করা হয়নি, তাই webhook-এর Step 2 এখন ফাঁকা রাখুন)।
 
-1. **আগে migration, পরে কোড।** Supabase SQL Editor-এ `0013_multi_supplier.sql` run করুন (0012-এর পরে), তারপর নতুন কোড GitHub-এ দিন। উল্টো করলে sync `suppliers` টেবিল পাবে না এবং থামবে (পুরোনো catalog অক্ষত থাকে)। দুইবার run করলেও ক্ষতি নেই।
-2. **কী বদলাল:** `suppliers` টেবিল (mohasagor, dropbazar); `products`, `categories`, `sync_runs`, `order_items`-এ `supplier_id`; supplier-এর product id এখন শুধু ওই supplier-এর মধ্যে unique; আর নতুন `supplier_orders` টেবিল, যেখানে অর্ডারের প্রতি supplier-এর জন্য একটা সারি থাকবে।
-3. আগের সব product, category ও অর্ডার নিজে থেকে Mohasagor-এর সাথে জুড়ে যায়। পুরোনো অর্ডারের `supplier_order_ref` ও `tracking_code` `supplier_orders`-এ কপি হয় (মূল `orders` কলাম যেমন ছিল তেমনই থাকে, admin পেজ এখনো সেটাই ব্যবহার করে)। নতুন অর্ডারে `supplier_orders` সারি নিজে তৈরি হয় (trigger), `create_order` বদলাতে হয়নি।
-4. Sync এখন `--supplier=mohasagor` নেয় (না দিলে এটাই)। `dropbazar` দিলে "cannot be synced yet" বলে থামে; সেটা পরের ধাপে।
-5. **যাচাই:** migration-এর পর Actions > Supplier sync > `dry-run`, তারপর `quick`। Log-এ `supplier=mohasagor` দেখাবে, আর নতুন product সংখ্যা 0 বা খুব কম হওয়া উচিত (আগের সব product চিনতে পারলে)। Supabase-এ `select slug, auto_order from suppliers;` দিয়ে দুটো সারি দেখুন।
-6. `suppliers.auto_order` এখন সবার জন্য false। এটা পরের ধাপে API দিয়ে স্বয়ংক্রিয় অর্ডারের switch হবে।
+**ক্রম গুরুত্বপূর্ণ: আগে SQL, তারপর deploy।** নইলে admin-এর অর্ডার পেজ `suppliers` খুঁজে না পেয়ে error দেবে।
 
+1. Supabase SQL Editor-এ `supabase/migrations/0013_multi_supplier.sql` run করুন (0012-এর পরে)। দুইবার চালালেও ক্ষতি নেই।
+2. DropbazarBD > Dashboard > API Integration > Step 1 থেকে API Key কপি করুন (একবারই দেখায়)।
+3. GitHub repo > Settings > Secrets and variables > Actions: `DROPBAZAR_API_KEY` যোগ করুন। (`DROPBAZAR_API_BASE_URL` লাগে না, ডিফল্ট `https://www.dropbazarbd.com/api/v1`।) Cloudflare-এ কিছু লাগে না।
+4. Deploy করুন (GitHub-এ ফাইল push)।
+5. **আগে dry run:** GitHub > Actions > Supplier sync > Run workflow > mode `dry-run`, supplier `dropbazar`। এটা কিছু লেখে না। Summary পেজে দেখবেন: কতগুলো product, category-র নাম সহ ready-to-paste তালিকা, আর "What the live API sends": product detail, category ও wallet আসলে কেমন আসে। এই অংশটা আমাকে পাঠান, কারণ API docs-এর সব field দেখানো নেই।
+6. Summary-র category তালিকা `config/categories.dropbazar.json`-এ বসান (নাম বদলাতে পারেন, যা মেনুতে চান না তা বাদ দিন)। Mohasagor-এর কোনো category-র সাথে একই নাম দিলে দুটো একটা category হিসেবে দেখা যায়। একটা product-এ একাধিক category থাকলে, config-এ যেটার নাম দিয়েছেন সেটা বাছা হয়।
+7. তারপর mode `full`, supplier `dropbazar` চালান। এরপর schedule-এ দুই supplier-ই নিজে চলে (Dropbazar শুধু key থাকলে)। একটা supplier আটকে গেলে অন্যটা থামে না।
 
-## Multi-supplier, Phase 1: Dropbazar catalog sync
+দাম: Mohasagor-এর মতোই। cost = DropbazarBD-র `price`, base = তাদের `suggested_price`, selling price = base থেকে ১০ কম, শেষ digit ৯। কোনো option-এর নিজের দাম বেশি হলে সবচেয়ে বেশি দামটাই cost ধরা হয়, যাতে লাভ বাড়িয়ে দেখানো না হয়।
 
-Dropbazar-এর পণ্য এখন Mohasagor-এর মতোই আপনার catalog-এ আসে। দাম, ছবি, variant, stock সব একই পাইপলাইনে যায়। Mohasagor-এর sync-এর আচরণ বদলায়নি। কোড `automation/sync/dropbazar.ts`, `adapter.ts`, `enrich.ts`, workflow `.github/workflows/sync-dropbazar.yml`।
+নতুন command: `npm run sync:dropbazar`, `npm run sync:dropbazar:dry`। Mohasagor-এর `npm run sync` আগের মতোই চলে (`--supplier=mohasagor` ডিফল্ট)।
 
-1. **Token ও secret:** Dropbazar Dashboard > API Integration > API Key থেকে key নিন (একবারই দেখায়; `catalog:read` ability লাগবে)। GitHub > Settings > Secrets and variables > Actions-এ secret `DROPBAZAR_API_TOKEN` দিন। আগের `NEXT_PUBLIC_SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, Telegram secret-গুলো একই থাকবে।
-2. **আগে dry-run:** Actions > **Dropbazar sync** > Run workflow > `dry-run` (ডিফল্টও এটাই)। এতে কিছু লেখা হয় না। Log-এ দেখুন: কয়টা পণ্য এল, `Categories needing a name` (Dropbazar-এর নামসহ), `Checks on the feed`, আর নিচে `rawListSample` ও `detailSample` (Dropbazar সত্যিই কোন field পাঠায়)। কোনো field ভুল ধরা পড়লে ওই অংশ আমাকে পাঠান, মিলিয়ে দেব।
-3. **তারপর প্রথম আসল sync:** `full` চালান। এটা সব পণ্য আনে এবং নতুন পণ্যের জন্য ছবি-সহ বিস্তারিত পড়ে (Dropbazar প্রতি মিনিটে ৬০টার বেশি request নেয় না, তাই প্রতি পণ্যে ~১.১ সেকেন্ড; ১২০০ নতুন পণ্যে ~২২ মিনিট)। বাকি থাকলে পরের run চালিয়ে যায়।
-4. **নতুন পণ্য লুকানো থাকে।** Phase 2 (storefront ও admin) না হওয়া পর্যন্ত Dropbazar-এর পণ্য দোকানে দেখা যাবে না (`is_visible = false`, admin-এ "hidden by you")। সব একসাথে চালু করতে Supabase SQL: `update products set is_visible = true, hidden_reason = null where supplier_id = (select id from suppliers where slug = 'dropbazar') and not is_discontinued;`। শুরু থেকেই দেখাতে চাইলে variable `DROPBAZAR_NEW_VISIBLE=true`।
-5. **Schedule চালু করা:** dry-run ও full ঠিক দেখলে repository **Variable** (secret নয়) `DROPBAZAR_SYNC_ENABLED` = `true` দিন। তখন প্রতি রাত ২:৩০-এ full আর প্রতি ৪ ঘণ্টায় quick (শুধু শেষ ভালো run-এর পর যা বদলেছে) চলবে।
-6. **দাম:** `price` আপনার cost (private), `suggested_price` আপনার pricing নিয়মের base। Pricing rule থাকলে সেটা cost-এর ওপর চলে; না থাকলে suggested; তাও না থাকলে ডিফল্ট markup। দাম cost-এর নিচে যায় না, ৯ দিয়ে শেষ হয়।
-7. **ছবি/বর্ণনা পড়া ব্যর্থ হলে:** আগে থেকে থাকা পণ্য অপরিবর্তিত থাকে (আগের ছবি ও লেখা মোছে না) এবং পরের run আবার চেষ্টা করে; নতুন পণ্য শুধু list-এর তথ্যে সংরক্ষিত হয় ও পরে ভরে যায়। এমন run `partial` দেখায়।
-8. **Category:** `config/dropbazar-categories.json` এখন ফাঁকা রাখুন। নাম না দেওয়া category লুকানো থাকে (Dropbazar-এর নামেই)। Mohasagor-এর category-র নাম এখানে দিলে একই নামের দুটো category হয়ে যাবে; সেটা মেলানো Phase 2-এর কাজ।
+সীমা: ছবি এখন শুধু list-এর `thumbnail` (এবং list-এ gallery থাকলে সেটা)। বর্ণনা list-এ থাকলে আসে, নইলে Phase 10-এর AI লেখে। dry run-এর ফল দেখে gallery ও বর্ণনার জন্য product-detail API যোগ করা হবে।
 

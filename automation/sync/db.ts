@@ -1,6 +1,6 @@
 import type { Db } from "../lib/supabase";
-import { slugify } from "../lib/slug";
 import { absoluteImageUrl, type PendingImage } from "./images";
+import { planCategories, type CategoryRow } from "./categories";
 import type { PreparedProduct } from "./prepare";
 import type { PricingRule } from "./pricing";
 
@@ -23,36 +23,7 @@ export interface ExistingProduct {
   isDiscontinued: boolean;
 }
 
-export interface SupplierRow {
-  id: number;
-  slug: string;
-  name: string;
-  isActive: boolean;
-}
-
-/** The supplier row for a slug (mohasagor, dropbazar). Needs migration 0013. */
-export async function loadSupplier(db: Db, slug: string): Promise<SupplierRow> {
-  const { data, error } = await db.from("suppliers").select("id, slug, name, is_active").eq("slug", slug).maybeSingle();
-  fail(`Loading supplier "${slug}" (is migration 0013 applied?)`, error);
-  if (!data) throw new Error(`Supplier "${slug}" is not in the suppliers table. Run supabase/migrations/0013_multi_supplier.sql first.`);
-  const r = data as { id: number; slug: string; name: string; is_active: boolean };
-  return { id: r.id, slug: r.slug, name: r.name, isActive: r.is_active };
-}
-
-/** Every product slug of every supplier. Slugs are unique across the whole shop, so a new product must avoid them all. */
-export async function loadUsedSlugs(db: Db): Promise<Set<string>> {
-  const slugs = new Set<string>();
-  for (let from = 0; ; from += PAGE) {
-    const { data, error } = await db.from("products").select("slug").order("id").range(from, from + PAGE - 1);
-    fail("Loading product slugs", error);
-    const rows = (data ?? []) as { slug: string }[];
-    for (const r of rows) slugs.add(r.slug);
-    if (rows.length < PAGE) break;
-  }
-  return slugs;
-}
-
-/** This supplier's products only, keyed by the supplier's own product id. */
+/** The products of one supplier, keyed by that supplier's own product id. */
 export async function loadExistingProducts(db: Db, supplierId: number): Promise<Map<number, ExistingProduct>> {
   const map = new Map<number, ExistingProduct>();
   for (let from = 0; ; from += PAGE) {
@@ -70,6 +41,19 @@ export async function loadExistingProducts(db: Db, supplierId: number): Promise<
   return map;
 }
 
+/** Every product slug in the shop, whichever supplier it came from. Slugs are unique across the whole shop. */
+export async function loadUsedSlugs(db: Db): Promise<Set<string>> {
+  const slugs = new Set<string>();
+  for (let from = 0; ; from += PAGE) {
+    const { data, error } = await db.from("products").select("slug").order("slug").range(from, from + PAGE - 1);
+    fail("Loading product slugs", error);
+    const rows = (data ?? []) as { slug: string }[];
+    for (const r of rows) slugs.add(r.slug);
+    if (rows.length < PAGE) break;
+  }
+  return slugs;
+}
+
 /** Active rules keyed by categories.id; key 0 is the global rule. */
 export async function loadPricingRules(db: Db): Promise<Map<number, PricingRule>> {
   const { data, error } = await db.from("pricing_rules").select("category_id, markup_percent, min_margin_amount, rounding_step").eq("is_active", true);
@@ -85,52 +69,29 @@ export async function loadPricingRules(db: Db): Promise<Map<number, PricingRule>
   return rules;
 }
 
-/** Make sure every supplier category exists. Named ones (config/categories.json) are visible; unnamed ones stay hidden. */
+/**
+ * Make sure every category this supplier's feed uses exists. Named ones (the supplier's categories config) are visible;
+ * unnamed ones stay hidden. Returns supplier category id -> categories.id (a category two suppliers share maps to the same row).
+ */
 export async function ensureCategories(
   db: Db,
   supplierId: number,
   seen: Iterable<number>,
   names: Record<string, string>,
-  /** Names the supplier itself sends. Only used to label categories that stay hidden (not named in the config file). */
-  feedNames?: Map<number, string>,
+  feedNames: Map<number, string> = new Map(),
 ): Promise<Map<number, number>> {
-  const { data, error } = await db.from("categories").select("id, supplier_id, supplier_category_id, name, slug");
+  const { data, error } = await db.from("categories").select("id, supplier_id, supplier_category_id, name, slug, is_visible");
   fail("Loading categories", error);
-  const rows = (data ?? []) as { id: number; supplier_id: number | null; supplier_category_id: number | null; name: string; slug: string }[];
-  // Slugs are unique across all categories; the supplier's own category ids only within this supplier.
-  const bySupplier = new Map(rows.filter((r) => r.supplier_id === supplierId && r.supplier_category_id !== null).map((r) => [r.supplier_category_id as number, r]));
-  const usedSlugs = new Set(rows.map((r) => r.slug));
-  const unique = (base: string, id: number) => {
-    let slug = usedSlugs.has(base) ? `${base}-${id}` : base;
-    while (usedSlugs.has(slug)) slug += "-x";
-    usedSlugs.add(slug);
-    return slug;
-  };
-
-  const writes: { supplier_id: number; supplier_category_id: number; name: string; slug: string; is_visible: boolean }[] = [];
-  for (const id of seen) {
-    const name = typeof names[String(id)] === "string" ? names[String(id)].trim() : "";
-    const row = bySupplier.get(id);
-    if (name) {
-      if (!row || row.name !== name) {
-        writes.push({ supplier_id: supplierId, supplier_category_id: id, name, slug: row?.slug ?? unique(slugify(name) || `category-${id}`, id), is_visible: true });
-      }
-    } else if (!row) {
-      const feedName = feedNames?.get(id)?.trim();
-      writes.push(
-        feedName
-          ? { supplier_id: supplierId, supplier_category_id: id, name: feedName, slug: unique(slugify(feedName) || `category-${id}`, id), is_visible: false }
-          : { supplier_id: supplierId, supplier_category_id: id, name: `Category ${id}`, slug: unique(`category-${id}`, id), is_visible: false },
-      );
-    }
-  }
-  if (writes.length > 0) {
-    const res = await db.from("categories").upsert(writes, { onConflict: "supplier_id,supplier_category_id" });
+  const plan = planCategories((data ?? []) as CategoryRow[], supplierId, seen, names, feedNames);
+  if (plan.writes.length > 0) {
+    const res = await db.from("categories").upsert(plan.writes, { onConflict: "supplier_id,supplier_category_id" });
     fail("Saving categories", res.error);
   }
   const after = await db.from("categories").select("id, supplier_category_id").eq("supplier_id", supplierId).not("supplier_category_id", "is", null);
   fail("Reloading categories", after.error);
-  return new Map(((after.data ?? []) as { id: number; supplier_category_id: number }[]).map((r) => [r.supplier_category_id, r.id]));
+  const map = new Map(((after.data ?? []) as { id: number; supplier_category_id: number }[]).map((r) => [r.supplier_category_id, r.id]));
+  for (const [supplierCategoryId, categoryId] of plan.linked) map.set(supplierCategoryId, categoryId);
+  return map;
 }
 
 export interface ImageRow {
@@ -157,32 +118,25 @@ export interface WriteItem {
   prepared: PreparedProduct;
   slug: string;
   thumbnailUrl: string | null;
-  /** Set only for products that do not exist yet: they are created hidden (is_visible = false, hidden_reason = manual). */
-  hideOnCreate?: boolean;
 }
 
-/** Insert or update products; returns supplier id -> our product id. */
+/** Insert or update one supplier's products; returns that supplier's product id -> our product id. */
 export async function upsertProducts(db: Db, supplierId: number, items: WriteItem[]): Promise<Map<number, string>> {
   const ids = new Map<number, string>();
   const now = new Date().toISOString();
-  // Two passes: rows must not mix different columns in one upsert (missing ones would be written as null).
-  // Existing products never get is_visible touched; only brand-new ones can start hidden.
-  for (const hidden of [false, true]) {
-    for (const batch of chunk(items.filter((i) => Boolean(i.hideOnCreate) === hidden), 200)) {
-      const rows = batch.map(({ prepared, slug, thumbnailUrl }) => ({
-        supplier_id: supplierId,
-        supplier_product_id: prepared.supplierProductId,
-        slug,
-        ...prepared.row,
-        thumbnail_url: thumbnailUrl,
-        content_hash: prepared.hash,
-        last_synced_at: now,
-        ...(hidden ? { is_visible: false, hidden_reason: "manual" } : {}),
-      }));
-      const { data, error } = await db.from("products").upsert(rows, { onConflict: "supplier_id,supplier_product_id" }).select("id, supplier_product_id");
-      fail("Saving products", error);
-      for (const r of (data ?? []) as { id: string; supplier_product_id: number }[]) ids.set(r.supplier_product_id, r.id);
-    }
+  for (const batch of chunk(items, 200)) {
+    const rows = batch.map(({ prepared, slug, thumbnailUrl }) => ({
+      supplier_id: supplierId,
+      supplier_product_id: prepared.supplierProductId,
+      slug,
+      ...prepared.row,
+      thumbnail_url: thumbnailUrl,
+      content_hash: prepared.hash,
+      last_synced_at: now,
+    }));
+    const { data, error } = await db.from("products").upsert(rows, { onConflict: "supplier_id,supplier_product_id" }).select("id, supplier_product_id");
+    fail("Saving products", error);
+    for (const r of (data ?? []) as { id: string; supplier_product_id: number }[]) ids.set(r.supplier_product_id, r.id);
   }
   return ids;
 }
@@ -250,20 +204,6 @@ export async function countPendingImages(db: Db): Promise<number> {
   const { count, error } = await db.from("product_images").select("id", { count: "exact", head: true }).eq("is_mirrored", false).lt("mirror_attempts", 3);
   fail("Counting pending images", error);
   return count ?? 0;
-}
-
-/** When the last fully successful run of this supplier started (null if there is none). Incremental reads start from here. */
-export async function lastSuccessfulRunStart(db: Db, supplierId: number): Promise<string | null> {
-  const { data, error } = await db
-    .from("sync_runs")
-    .select("started_at")
-    .eq("supplier_id", supplierId)
-    .eq("status", "success")
-    .order("started_at", { ascending: false })
-    .limit(1)
-    .maybeSingle();
-  fail("Reading the last sync run", error);
-  return (data as { started_at: string } | null)?.started_at ?? null;
 }
 
 export async function startRun(db: Db, kind: "full" | "stock", supplierId: number): Promise<number> {

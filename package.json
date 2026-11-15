@@ -16,6 +16,7 @@
     "sync:full": "tsx automation/sync/run.ts --mode=full",
     "sync:quick": "tsx automation/sync/run.ts --mode=quick",
     "sync:dry": "tsx automation/sync/run.ts --mode=full --dry-run",
+    "sync:dropbazar": "tsx automation/sync/run.ts --supplier=dropbazar",
     "sync:dropbazar:dry": "tsx automation/sync/run.ts --supplier=dropbazar --mode=full --dry-run",
     "alerts": "tsx automation/alerts/run.ts",
     "ai:check": "tsx automation/ai/check.ts",

@@ -64,7 +64,11 @@ function QueueCard({ order, onSent }: { order: AdminOrder; onSent: (orderNo: str
       </dl>
       <ul className="mt-2 space-y-2 border-t border-line pt-3 text-sm">
         {sheet.items.map((it) => (
-          <li key={it.title}><p className="font-medium text-ink">{it.title}</p>{it.detail && <p className="text-xs text-muted">{it.detail}</p>}</li>
+          <li key={it.title}>
+            <p className="font-medium text-ink">{it.title}</p>
+            {sheet.suppliers.length > 1 && it.supplier && <span className="mt-0.5 inline-block rounded-control bg-amber-50 px-2 py-0.5 text-xs font-semibold text-amber-900">Order from {it.supplier}</span>}
+            {it.detail && <p className="text-xs text-muted">{it.detail}</p>}
+          </li>
         ))}
       </ul>
       <p className="mt-3 text-sm text-ink">Cash to collect: <span className="font-semibold">{order.paymentStatus === "paid" ? "already paid" : formatPrice(order.total)}</span></p>

@@ -1,0 +1,3 @@
+{
+  "_help": "DropbazarBD categories. Keys are DropbazarBD's own category ids, value = the name customers see. A category left out here is added hidden (its products still appear in the shop, just not under a menu entry). Give a category the same name as one from another supplier (for example \"Women's Fashion\") and the two share one entry. The first dry run prints a ready-to-paste list: GitHub > Actions > Supplier sync > Run workflow > supplier dropbazar, mode dry-run."
+}

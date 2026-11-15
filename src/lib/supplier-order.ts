@@ -3,6 +3,7 @@ import type { AdminOrder } from "./admin-orders";
 
 /**
  * The details to type into the supplier's order form. Mohasagor's order API was not found, so this is a sheet to copy from.
+ * An order with products from more than one supplier is split by supplier on the sheet.
  * If an order API turns up later, it can be called with the same fields.
  */
 
@@ -16,6 +17,8 @@ export interface SheetItem {
   title: string;
   /** Supplier product code and ids, to find the product quickly. */
   detail: string;
+  /** Which supplier to order it from (null when unknown). */
+  supplier: string | null;
 }
 
 export interface SupplierSheet {
@@ -25,6 +28,8 @@ export interface SupplierSheet {
   warnings: string[];
   /** Everything as plain text, for one-tap copy. */
   text: string;
+  /** Names of the suppliers the order needs, in order of first appearance. More than one means: place one order with each. */
+  suppliers: string[];
 }
 
 export function buildSupplierSheet(order: AdminOrder): SupplierSheet {
@@ -58,19 +63,46 @@ export function buildSupplierSheet(order: AdminOrder): SupplierSheet {
         else if (item.unitCost !== null && now > item.unitCost) warnings.push(`${item.name}: the supplier cost rose from ${formatPrice(item.unitCost)} to ${formatPrice(now)}.`);
       }
     }
-    return { title, detail: parts.join(" · ") };
+    return { title, detail: parts.join(" · "), supplier: item.product?.supplier?.name ?? null };
   });
 
+  const suppliers = [...new Set(items.map((i) => i.supplier).filter((n): n is string => n !== null))];
+  const mixed = suppliers.length > 1;
+  if (mixed) {
+    warnings.unshift(`This order has products from ${suppliers.length} suppliers (${suppliers.join(", ")}). Place one order with each, and write all the order numbers in the field below. The delivery fee is charged once, so decide which supplier collects it.`);
+  }
+
   const cash = order.paymentStatus === "paid" ? "Already paid" : `${formatPrice(order.total)} (products ${formatPrice(order.subtotal)} + delivery ${formatPrice(order.shippingFee)})`;
+
+  const productLines = (list: SheetItem[]) => list.map((i) => (i.detail ? `${i.title} (${i.detail})` : i.title));
+  const productBlock = mixed
+    ? [...suppliers, null].flatMap((name) => {
+        const group = items.filter((i) => i.supplier === name);
+        return group.length === 0 ? [] : [`[${name ?? "Supplier unknown"}]`, ...productLines(group)];
+      })
+    : productLines(items);
+
+  // With several suppliers each one only collects for its own products.
+  const perSupplier = mixed
+    ? [
+        "Products per supplier (before delivery):",
+        ...[...suppliers, null].flatMap((name) => {
+          const sum = order.items.reduce((total, it, index) => (items[index].supplier === name ? total + it.unitPrice * it.quantity : total), 0);
+          return sum > 0 ? [`${name ?? "Supplier unknown"}: ${formatPrice(sum)}`] : [];
+        }),
+      ]
+    : [];
+
   const text = [
     `Order ${order.orderNo}`,
     ...fields.filter((f) => f.value).map((f) => `${f.label}: ${f.value}`),
     "",
     "Products:",
-    ...items.map((i) => (i.detail ? `${i.title} (${i.detail})` : i.title)),
+    ...productBlock,
     "",
+    ...perSupplier,
     `Cash to collect: ${cash}`,
   ].join("\n");
 
-  return { fields, items, warnings, text };
+  return { fields, items, warnings, text, suppliers };
 }

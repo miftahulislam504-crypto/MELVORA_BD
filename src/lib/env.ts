@@ -10,6 +10,7 @@ export function serverEnv(name: string): string {
 const groups = {
   supabase: ["NEXT_PUBLIC_SUPABASE_URL", "NEXT_PUBLIC_SUPABASE_ANON_KEY", "SUPABASE_SERVICE_ROLE_KEY"],
   supplier: ["SUPPLIER_API_BASE_URL", "SUPPLIER_API_KEY", "SUPPLIER_SECRET_KEY"],
+  dropbazar: ["DROPBAZAR_API_KEY"],
   gemini: ["GEMINI_API_KEY"],
   groq: ["GROQ_API_KEY"],
   openrouter: ["OPENROUTER_API_KEY"],

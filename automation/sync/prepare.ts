@@ -22,6 +22,8 @@ export interface PrepareContext {
   activeStatuses: Set<number> | null;
   maxImages: number;
   policy: PricePolicy;
+  /** Short tag put in front of the supplier id in a new slug ("db" gives name-db42), so two suppliers never share a slug. */
+  slugTag?: string;
 }
 
 export interface PreparedVariant {
@@ -29,7 +31,7 @@ export interface PreparedVariant {
   supplier_attribute_id: number | null;
   option_name: string | null;
   option_value: string | null;
-  /** Only set when the supplier reports stock per variant; left out otherwise (the writer then uses true). */
+  /** Set only when the supplier reports stock per option. Left out = in stock. */
   in_stock?: boolean;
 }
 
@@ -60,8 +62,10 @@ export interface PreparedProduct {
 }
 
 /** Built from the name and code, not the supplier's slug: the supplier's slug can belong to an older name (a charger with a \"mens-winter-hoodie\" slug). */
-function candidateSlug(n: NormalizedProduct): string {
-  const suffix = n.productCode ? slugify(n.productCode) || n.supplierProductId : n.supplierProductId;
+function candidateSlug(n: NormalizedProduct, tag = ""): string {
+  const id = `${tag}${n.supplierProductId}`;
+  const codeSlug = n.productCode ? slugify(n.productCode) : "";
+  const suffix = codeSlug ? `${tag}${codeSlug}` : id;
   const base = slugify(n.name).slice(0, 60).replace(/-+$/, "");
   return `${base || "product"}-${suffix}`;
 }
@@ -73,7 +77,13 @@ export function prepareProduct(n: NormalizedProduct, ctx: PrepareContext): Prepa
   const unmapped: number[] = [];
   const variants: PreparedVariant[] =
     n.namedVariants.length > 0
-      ? n.namedVariants.map((v) => ({ supplier_variant_id: v.id, supplier_attribute_id: null, option_name: v.name, option_value: v.value, ...(v.inStock === undefined ? {} : { in_stock: v.inStock }) }))
+      ? n.namedVariants.map((v) => ({
+          supplier_variant_id: v.id,
+          supplier_attribute_id: null,
+          option_name: v.name,
+          option_value: v.value,
+          ...(v.inStock === undefined ? {} : { in_stock: v.inStock }),
+        }))
       : n.variantIds.map((id) => {
           const label = ctx.variantLabels[String(id)];
           if (!label) unmapped.push(id);
@@ -112,7 +122,7 @@ export function prepareProduct(n: NormalizedProduct, ctx: PrepareContext): Prepa
   return {
     supplierProductId: n.supplierProductId,
     supplierCategoryId: n.supplierCategoryId,
-    candidateSlug: candidateSlug(n),
+    candidateSlug: candidateSlug(n, ctx.slugTag),
     row,
     variants,
     imagePaths,

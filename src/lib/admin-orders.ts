@@ -84,10 +84,17 @@ export function toAdminListItem(raw: unknown, delayed: Map<string, number>, unav
   };
 }
 
+/** PostgREST gives one supplier as an object (or a one-element list, depending on the version). */
+function toSupplier(value: unknown): { code: string; name: string } | null {
+  const v = rec(Array.isArray(value) ? value[0] : value);
+  const code = text(v.code);
+  return code ? { code, name: text(v.name) || code } : null;
+}
+
 export const ADMIN_ORDER_SELECT =
   "order_no, status, payment_method, payment_status, risk_flags, subtotal, shipping_fee, discount_total, total, notes, admin_note, fulfillment_cost, supplier_order_ref, tracking_code, " +
   "customer_name, customer_phone, customer_email, shipping_address, created_at, updated_at, " +
-  "order_items(id, variant_ids, name_snapshot, variant_label, quantity, unit_price, unit_cost, thumbnail_url, products(slug, supplier_product_id, product_code, in_stock, is_discontinued, is_visible, cost_price)), " +
+  "order_items(id, variant_ids, name_snapshot, variant_label, quantity, unit_price, unit_cost, thumbnail_url, products(slug, supplier_product_id, product_code, in_stock, is_discontinued, is_visible, cost_price, suppliers(code, name))), " +
   "order_events(id, status, note, created_at)";
 
 export const VARIANT_SELECT = "id, supplier_variant_id, supplier_attribute_id, option_name, option_value, in_stock";
@@ -108,7 +115,7 @@ export interface AdminItem {
   unitCost: number | null;
   thumbnailUrl: string | null;
   /** What the supplier has now. Null when the product no longer exists. */
-  product: { slug: string; supplierProductId: number | null; productCode: string | null; inStock: boolean; discontinued: boolean; visible: boolean; costPrice: number | null } | null;
+  product: { slug: string; supplierProductId: number | null; productCode: string | null; inStock: boolean; discontinued: boolean; visible: boolean; costPrice: number | null; /** Which supplier it comes from. Missing in old data. */ supplier?: { code: string; name: string } | null } | null;
   variants: AdminVariant[];
 }
 
@@ -173,7 +180,7 @@ export function toAdminOrder(raw: unknown, variantRows: unknown[]): AdminOrder |
         unitCost: numOrNull(i.unit_cost),
         thumbnailUrl: text(i.thumbnail_url) || null,
         product: hasProduct
-          ? { slug: text(p.slug), supplierProductId: numOrNull(p.supplier_product_id), productCode: text(p.product_code) || null, inStock: p.in_stock === true, discontinued: p.is_discontinued === true, visible: p.is_visible === true, costPrice: numOrNull(p.cost_price) }
+          ? { slug: text(p.slug), supplierProductId: numOrNull(p.supplier_product_id), productCode: text(p.product_code) || null, inStock: p.in_stock === true, discontinued: p.is_discontinued === true, visible: p.is_visible === true, costPrice: numOrNull(p.cost_price), supplier: toSupplier(p.suppliers) }
           : null,
         variants: variantIds.map((id) => variantById.get(id)).filter((v): v is AdminVariant => v !== undefined),
       };

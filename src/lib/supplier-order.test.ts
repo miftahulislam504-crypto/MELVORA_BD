@@ -50,3 +50,24 @@ test("it warns about everything that makes ordering unwise", () => {
   const text = sheet.warnings.join("\n");
   for (const part of ["Sneaker: out of stock now", "Sneaker: the supplier cost rose from ৳900 to ৳950", "Plain Tee: the supplier has discontinued it", "Gone: this product no longer exists", "Loss: the supplier cost is now ৳560, at or above your selling price", "Option: the chosen option is out of stock"]) assert.ok(text.includes(part), part);
 });
+
+const withSupplier = (item: AdminOrder["items"][number], code: string, name: string): AdminOrder["items"][number] => ({ ...item, product: { ...item.product!, supplier: { code, name } } });
+
+test("an order from two suppliers is split by supplier, with a warning and a total for each", () => {
+  const sheet = buildSupplierSheet({ ...base, items: [withSupplier(base.items[0], "mohasagor", "Mohasagor"), withSupplier(base.items[1], "dropbazar", "DropbazarBD")] });
+  assert.deepEqual(sheet.suppliers, ["Mohasagor", "DropbazarBD"]);
+  assert.deepEqual(sheet.items.map((i) => i.supplier), ["Mohasagor", "DropbazarBD"]);
+  assert.match(sheet.warnings[0], /2 suppliers \(Mohasagor, DropbazarBD\)/);
+  const lines = sheet.text.split("\n");
+  assert.ok(lines.indexOf("[Mohasagor]") < lines.indexOf("[DropbazarBD]"));
+  assert.ok(sheet.text.includes("Mohasagor: ৳1,299"));
+  assert.ok(sheet.text.includes("DropbazarBD: ৳1,098"));
+});
+
+test("an order from one supplier looks the same as before, whichever supplier it is", () => {
+  const sheet = buildSupplierSheet({ ...base, items: [withSupplier(base.items[0], "dropbazar", "DropbazarBD"), withSupplier(base.items[1], "dropbazar", "DropbazarBD")] });
+  assert.deepEqual(sheet.suppliers, ["DropbazarBD"]);
+  assert.deepEqual(sheet.warnings, []);
+  assert.ok(!sheet.text.includes("["));
+  assert.ok(!sheet.text.includes("per supplier"));
+});

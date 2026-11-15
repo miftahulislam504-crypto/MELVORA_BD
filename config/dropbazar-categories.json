@@ -1,3 +1,0 @@
-{
-  "_help": "Dropbazar category id -> the name customers see. Ids are Dropbazar's own (the dry-run lists them under Categories needing a name, with the supplier's name). A category not listed here is saved hidden under Dropbazar's own name. Until Phase 2 (storefront) leave this empty: a category named here becomes a visible category of its own, separate from the Mohasagor ones."
-}

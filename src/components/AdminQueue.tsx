@@ -7,6 +7,7 @@ import type { AdminOrder } from "@/lib/admin-orders";
 import { formatAgo, formatPrice } from "@/lib/format";
 import { buildSupplierSheet } from "@/lib/supplier-order";
 import CopyButton from "./CopyButton";
+import DropbazarOrderPanel from "./DropbazarOrderPanel";
 import { TextField } from "./Field";
 
 function QueueCard({ order, onSent }: { order: AdminOrder; onSent: (orderNo: string) => void }) {
@@ -72,6 +73,8 @@ function QueueCard({ order, onSent }: { order: AdminOrder; onSent: (orderNo: str
         ))}
       </ul>
       <p className="mt-3 text-sm text-ink">Cash to collect: <span className="font-semibold">{order.paymentStatus === "paid" ? "already paid" : formatPrice(order.total)}</span></p>
+
+      <DropbazarOrderPanel order={order} onSent={onSent} />
 
       <form onSubmit={markSent} noValidate className="mt-4 space-y-3 rounded-control border border-line bg-surface p-3">
         <p className="text-sm font-bold text-ink">After you place it with the supplier</p>

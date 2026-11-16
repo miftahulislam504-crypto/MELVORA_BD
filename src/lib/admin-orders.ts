@@ -53,6 +53,17 @@ export interface AdminListItem {
   riskFlags: string[];
 }
 
+export interface AdminSupplierOrder {
+  supplier: { code: string; name: string };
+  status: string;
+  supplierOrderId: string | null;
+  supplierOrderRef: string | null;
+  trackingCode: string | null;
+  courier: string | null;
+  codAmount: number | null;
+  lastError: string | null;
+}
+
 const rec = (v: unknown): Record<string, unknown> => (typeof v === "object" && v !== null && !Array.isArray(v) ? (v as Record<string, unknown>) : {});
 const rows = (v: unknown): Record<string, unknown>[] => (Array.isArray(v) ? v.map(rec) : []);
 const text = (v: unknown): string => (typeof v === "string" ? v : "");
@@ -87,15 +98,16 @@ export function toAdminListItem(raw: unknown, delayed: Map<string, number>, unav
 /** PostgREST gives one supplier as an object (or a one-element list, depending on the version). */
 function toSupplier(value: unknown): { code: string; name: string } | null {
   const v = rec(Array.isArray(value) ? value[0] : value);
-  const code = text(v.code);
+  const code = text(v.slug);
   return code ? { code, name: text(v.name) || code } : null;
 }
 
 export const ADMIN_ORDER_SELECT =
   "order_no, status, payment_method, payment_status, risk_flags, subtotal, shipping_fee, discount_total, total, notes, admin_note, fulfillment_cost, supplier_order_ref, tracking_code, " +
   "customer_name, customer_phone, customer_email, shipping_address, created_at, updated_at, " +
-  "order_items(id, variant_ids, name_snapshot, variant_label, quantity, unit_price, unit_cost, thumbnail_url, products(slug, supplier_product_id, product_code, in_stock, is_discontinued, is_visible, cost_price, suppliers(code, name))), " +
-  "order_events(id, status, note, created_at)";
+  "order_items(id, variant_ids, name_snapshot, variant_label, quantity, unit_price, unit_cost, thumbnail_url, products(slug, supplier_product_id, product_code, in_stock, is_discontinued, is_visible, cost_price, suppliers(slug, name))), " +
+  "order_events(id, status, note, created_at), " +
+  "supplier_orders(status, supplier_order_id, supplier_order_ref, tracking_code, courier, cod_amount, last_error, suppliers(slug, name))";
 
 export const VARIANT_SELECT = "id, supplier_variant_id, supplier_attribute_id, option_name, option_value, in_stock";
 
@@ -147,6 +159,8 @@ export interface AdminOrder {
   marginIncomplete: boolean;
   /** Warning signs from checkout (see risk.ts). */
   riskFlags: string[];
+  /** What each supplier of the order reports (one row per supplier). Missing in old data. */
+  supplierOrders?: AdminSupplierOrder[];
 }
 
 export function toAdminOrder(raw: unknown, variantRows: unknown[]): AdminOrder | null {
@@ -214,6 +228,20 @@ export function toAdminOrder(raw: unknown, variantRows: unknown[]): AdminOrder |
     margin: items.reduce((sum, i) => (i.unitCost === null ? sum : sum + (i.unitPrice - i.unitCost) * i.quantity), 0),
     marginIncomplete: items.some((i) => i.unitCost === null),
     riskFlags: parseRiskFlags(r.risk_flags),
+    supplierOrders: rows(r.supplier_orders).flatMap((so) => {
+      const supplier = toSupplier(so.suppliers);
+      if (!supplier) return [];
+      return [{
+        supplier,
+        status: text(so.status),
+        supplierOrderId: text(so.supplier_order_id) || null,
+        supplierOrderRef: text(so.supplier_order_ref) || null,
+        trackingCode: text(so.tracking_code) || null,
+        courier: text(so.courier) || null,
+        codAmount: numOrNull(so.cod_amount),
+        lastError: text(so.last_error) || null,
+      }];
+    }),
   };
 }
 

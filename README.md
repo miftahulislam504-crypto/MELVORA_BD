@@ -284,13 +284,13 @@ Mohasagor-এর title ও description সব reseller-এর একই, তা�
 
 এখন একাধিক supplier থেকে product আনা যায়। প্রতিটি product, category ও sync log কোন supplier-এর সেটা database-এ লেখা থাকে (`suppliers` টেবিল)। আগের সব product আপনাআপনি Mohasagor (supplier 1) হিসেবে থাকে, সাইটে কিছু বদলায় না। কোড: `automation/sync/adapter.ts` (supplier-এর তালিকা), `automation/sync/dropbazar.ts`, `automation/sync/categories.ts`, `supabase/migrations/0013_multi_supplier.sql`।
 
-**এই ধাপে যা হয়:** DropbazarBD-র product, দাম, stock, size/colour option ও ছবির লিংক আপনার দোকানে আসে। অর্ডার আগের মতোই queue-র sheet দেখে নিজে দিতে হয়; এক অর্ডারে দুই supplier-এর product থাকলে sheet আলাদা করে দেখায়। DropbazarBD-তে অর্ডার নিজে থেকে পাঠানো (order API) আর status webhook পরের ধাপ (এখনো করা হয়নি, তাই webhook-এর Step 2 এখন ফাঁকা রাখুন)।
+**এই ধাপে যা হয়:** DropbazarBD-র product, দাম, stock, size/colour option ও ছবির লিংক আপনার দোকানে আসে। অর্ডার আগের মতোই queue-র sheet দেখে নিজে দিতে হয়; এক অর্ডারে দুই supplier-এর product থাকলে sheet আলাদা করে দেখায়। DropbazarBD-তে অর্ডার নিজে থেকে পাঠানো আর status webhook নিচের "Phase 11, ধাপ B" অংশে।
 
 **ক্রম গুরুত্বপূর্ণ: আগে SQL, তারপর deploy।** নইলে admin-এর অর্ডার পেজ `suppliers` খুঁজে না পেয়ে error দেবে।
 
 1. Supabase SQL Editor-এ `supabase/migrations/0013_multi_supplier.sql` run করুন (0012-এর পরে)। দুইবার চালালেও ক্ষতি নেই।
 2. DropbazarBD > Dashboard > API Integration > Step 1 থেকে API Key কপি করুন (একবারই দেখায়)।
-3. GitHub repo > Settings > Secrets and variables > Actions: `DROPBAZAR_API_KEY` যোগ করুন। (`DROPBAZAR_API_BASE_URL` লাগে না, ডিফল্ট `https://www.dropbazarbd.com/api/v1`।) Cloudflare-এ কিছু লাগে না।
+3. GitHub repo > Settings > Secrets and variables > Actions: `DROPBAZAR_API_KEY` যোগ করুন। (`DROPBAZAR_API_BASE_URL` লাগে না, ডিফল্ট `https://www.dropbazarbd.com/api/v1`।) product sync-এর জন্য শুধু এটুকুই লাগে। অর্ডার পাঠাতে হলে Cloudflare-এও লাগবে, নিচের ধাপ B দেখুন।
 4. Deploy করুন (GitHub-এ ফাইল push)।
 5. **আগে dry run:** GitHub > Actions > Supplier sync > Run workflow > mode `dry-run`, supplier `dropbazar`। এটা কিছু লেখে না। Summary পেজে দেখবেন: কতগুলো product, category-র নাম সহ ready-to-paste তালিকা, আর "What the live API sends": product detail, category ও wallet আসলে কেমন আসে। এই অংশটা আমাকে পাঠান, কারণ API docs-এর সব field দেখানো নেই।
 6. Summary-র category তালিকা `config/categories.dropbazar.json`-এ বসান (নাম বদলাতে পারেন, যা মেনুতে চান না তা বাদ দিন)। Mohasagor-এর কোনো category-র সাথে একই নাম দিলে দুটো একটা category হিসেবে দেখা যায়। একটা product-এ একাধিক category থাকলে, config-এ যেটার নাম দিয়েছেন সেটা বাছা হয়।
@@ -301,4 +301,32 @@ Mohasagor-এর title ও description সব reseller-এর একই, তা�
 নতুন command: `npm run sync:dropbazar`, `npm run sync:dropbazar:dry`। Mohasagor-এর `npm run sync` আগের মতোই চলে (`--supplier=mohasagor` ডিফল্ট)।
 
 সীমা: ছবি এখন শুধু list-এর `thumbnail` (এবং list-এ gallery থাকলে সেটা)। বর্ণনা list-এ থাকলে আসে, নইলে Phase 10-এর AI লেখে। dry run-এর ফল দেখে gallery ও বর্ণনার জন্য product-detail API যোগ করা হবে।
+
+### Phase 11, ধাপ B: DropbazarBD-তে অর্ডার পাঠানো ও status webhook
+
+কোড: `src/lib/dropbazar-order.ts` (অর্ডার সাজানো ও নিয়ম), `dropbazar-api.ts`, `dropbazar-actions.ts`, `dropbazar-webhook.ts`, `src/components/DropbazarOrderPanel.tsx`, `src/app/api/webhooks/dropbazar/route.ts`, `supabase/migrations/0014_dropbazar_orders.sql`।
+
+**কী হয়:** Supplier queue ও অর্ডারের পেজে DropbazarBD-র product-ওয়ালা অর্ডারে একটা "DropbazarBD" বক্স আসে। **Check** চাপলে DropbazarBD অর্ডারের হিসাব করে (কিছু তৈরি হয় না) আর কত টাকা cash তুলবে বলে। **Send** চাপলে অর্ডার সত্যিই পাঠানো হয়, আপনার অর্ডার "sent to supplier" হয়, আর DropbazarBD-র অর্ডার নম্বর সেখানে লেখা হয়। দুইবার Send করলেও একটাই অর্ডার হয় (আপনার অর্ডার নম্বরই DropbazarBD-র `external_order_id`)। তারপর DropbazarBD webhook-এ জানালে অর্ডার নিজে shipped / delivered / returned / cancelled হয়, courier ও tracking code বসে যায়, আর delivered হলে COD টাকা paid ধরা হয়।
+
+**নিরাপত্তার নিয়ম (এগুলো না মিললে পাঠানো হয় না, কারণ সহ বলে দেয়):**
+- অর্ডার আগে customer-এর সাথে confirm করা থাকতে হবে।
+- শুধু cash on delivery অর্ডার (prepaid অর্ডারে DropbazarBD-কে কত cash তুলতে হবে বোঝানো যায় না, সেগুলো হাতে দিন)।
+- সব product DropbazarBD-র হতে হবে। দুই supplier-এর product মেশানো অর্ডার আগের মতো হাতে দিতে হয়, কারণ delivery fee ও discount দুই ভাগে কীভাবে ভাগ হবে সেটা আপনার সিদ্ধান্ত।
+- DropbazarBD যে cash তুলবে বলে আর customer-কে যা বলা হয়েছে, দুটো টাকা মিলতে হবে। না মিললে পাঠানো থামে।
+- Customer-এর thana আপনার লেখা area-র সাথে পরিষ্কার না মিললে (যেমন "Banani" কিন্তু DropbazarBD-তে দুটো Banani আছে) তালিকা দেখায়, আপনি বেছে দেন। District নাম না মিললে (Cumilla/Comilla ইত্যাদি বানান ধরা হয়) হাতে দিতে বলে।
+- DropbazarBD "Cancel" শুধু shipped হওয়ার আগে করতে দেয়। Cancel চাপলে শুধু DropbazarBD-র অংশ cancel হয়, আপনার অর্ডার খোলা থাকে (অন্য supplier থেকে পাঠানোর সুযোগ রাখতে)।
+
+**Setup (ক্রম গুরুত্বপূর্ণ):**
+1. Supabase SQL Editor-এ `0013_multi_supplier.sql` (না চালিয়ে থাকলে) তারপর `0014_dropbazar_orders.sql` চালান।
+2. নিজে একটা লম্বা random গোপন লাইন বানান (যেমন ৪০+ অক্ষর, কোথাও আগে ব্যবহার করেননি এমন)। এটাই signing secret।
+3. Cloudflare > আপনার Worker > Settings > Variables and Secrets: `DROPBAZAR_API_KEY` (DropbazarBD-র API Key) আর `DROPBAZAR_WEBHOOK_SECRET` (ধাপ ২-এর secret), দুটোই **Secret** হিসেবে যোগ করুন। তারপর Deploy করুন।
+4. DropbazarBD > API Integration > **Step 2 (Webhook)**: 
+   - **Webhook URL:** `https://<আপনার-সাইটের-ঠিকানা>/api/webhooks/dropbazar`
+   - **Signing secret:** ধাপ ২-এর **একই** secret পেস্ট করুন (খালি রাখলে ওরা নিজে বানায়, তখন সেটা কপি করে Cloudflare-এর `DROPBAZAR_WEBHOOK_SECRET`-এ দিতে হবে)
+   - "Active — send status updates" টিক থাকবে, তারপর **Connect**।
+5. প্রথমে একটা ছোট আসল অর্ডার দিয়ে পরীক্ষা করুন: confirm করে "Check", তারপর "Send"। DropbazarBD-র panel-এ অর্ডারটা এসেছে কি না দেখুন। (`external_order_id`-এ আপনার অর্ডার নম্বর দেখাবে।)
+
+Webhook-এর সময় 10 সেকেন্ডের মধ্যে উত্তর দেওয়া হয়। কোনো কারণে আটকে গেলে DropbazarBD ৫ বার আবার পাঠায় (১ মি → ৫ মি → ১৫ মি → ১ ঘণ্টা), আর একই delivery দুইবার এলে একবারই কাজ হয়।
+
+সীমা: ওদের API docs-এ preview/order-এর পুরো response আর variant-এর key (আমরা `{"size": "38"}` পাঠাই, option-এর নাম ছোট হাতের করে) দেখানো নেই, তাই প্রথম আসল অর্ডারে Check ঠিকঠাক এসেছে কি না দেখে নিন। কিছু ভুল হলে ওদের বার্তা (যেমন "variant required") সরাসরি বক্সে দেখায়।
 

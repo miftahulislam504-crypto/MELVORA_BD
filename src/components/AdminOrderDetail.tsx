@@ -11,6 +11,7 @@ import { ACTION_LABEL, ADMIN_STATUS_LABEL, isEnding, TRANSITIONS } from "@/lib/o
 import { buildSupplierSheet } from "@/lib/supplier-order";
 import AdminStatusBadge from "./AdminStatusBadge";
 import CopyButton from "./CopyButton";
+import DropbazarOrderPanel from "./DropbazarOrderPanel";
 import { TextAreaField, TextField, SelectField } from "./Field";
 
 const card = "rounded-card border border-line p-4 sm:p-5";
@@ -279,6 +280,12 @@ export default function AdminOrderDetail({ orderNo }: { orderNo: string }) {
         </dl>
         {order.marginIncomplete && <p className="mt-2 rounded-control bg-amber-50 p-2 text-xs text-amber-800">An item has no cost on record, so the margin and profit are incomplete.</p>}
       </section>
+
+      {(open || order.status === "sent_to_supplier") && order.supplierOrders?.some((r) => r.supplier.code === "dropbazar") && (
+        <section className={card} aria-label="DropbazarBD order">
+          <DropbazarOrderPanel order={order} onChanged={refresh} />
+        </section>
+      )}
 
       {(open || order.status === "sent_to_supplier") && (
         <section className={card} aria-label="Supplier order sheet">

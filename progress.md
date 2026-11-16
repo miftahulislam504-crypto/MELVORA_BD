@@ -407,7 +407,7 @@ Your steps (pending), in this order:
 ## Phase 11: Multi-supplier (DropbazarBD)
 
 Code (done):
-- [x] Migration 0013_multi_supplier.sql: suppliers table (1 Mohasagor, 2 DropbazarBD), supplier_id on products, categories and sync_runs, unique per (supplier, id). Run on real PostgreSQL 16 after 0001-0012, twice; old rows become supplier 1; same supplier ids in two suppliers coexist; upsert, public views and anon access checked
+- [x] Migration 0013_multi_supplier.sql (the version you ran: suppliers with slug, auto_order, supplier_id on products, categories, sync_runs and order_items, and a supplier_orders table for the order phase). The sync looks the supplier id up by slug. Checked on real PostgreSQL 16 after 0001-0012, twice; old rows become Mohasagor; same supplier ids in two suppliers coexist
 - [x] Sync adapters (automation/sync/adapter.ts): Mohasagor unchanged, DropbazarBD new. `--supplier=` flag, default mohasagor. Missing/vanished products, discontinue guard and image mirror work per supplier
 - [x] DropbazarBD reader: Bearer token, per_page 100, paging read from several possible places, empty page ends the read, an API that ignores the page number is caught, 429/5xx retried, 401/403 explained, success=false is an error
 - [x] Price from price (cost) and suggested_price; highest option price counts as cost; per-option stock kept; Mohasagor's status list never applies to DropbazarBD; slugs tagged (name-db42)
@@ -416,7 +416,8 @@ Code (done):
 - [x] Order sheet splits an order by supplier (badge per item, warning, products total per supplier)
 - [x] Workflow: supplier choice, both suppliers on schedule, one failing does not stop the other
 - [x] Tests: 40 new (DropbazarBD reader and normalizer, category planner, adapter, sheet). End to end: real sync runs against PostgreSQL 16 + PostgREST with a stand-in DropbazarBD API and Mohasagor API (create, unchanged rerun, quick never discontinues, full discontinues only that supplier's product)
-- [ ] Not done yet: placing orders through the DropbazarBD order API, the status webhook, product-detail gallery and description (waiting for the dry-run shapes)
+- [x] Phase 11 B: placing orders by API (check = preview, send = place, cancel), status webhook, order status follows. Rules: confirmed COD only, all products DropbazarBD, cash amounts must match, thana chosen when unclear. Migration 0014 (webhook delivery ids). 19 new unit tests plus 22 end-to-end checks on real PostgreSQL 16 + PostgREST (stand-in DropbazarBD API): send, repeat send, 422, cash mismatch, mixed order refused, thana choice, cancel, late/duplicate/out-of-order webhook events, signature and duplicate-id handling in the real route handler
+- [ ] Not done yet: orders split across two suppliers by API (delivery fee and discount share is a decision), prepaid orders by API, product-detail gallery and description (waiting for the dry-run shapes). The real DropbazarBD API has not been called: its preview/order response shapes and the variant key format are read from the docs only
 
 Your steps (pending): see README, Phase 11 (SQL first, then key, deploy, dry run, categories, full run).
 

@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { cleanDescription } from "../lib/html";
 import { slugify } from "../lib/slug";
 import type { NormalizedProduct } from "./normalize";
-import { computePricing, type PricePolicy, type PricingRule } from "./pricing";
+import { computeDropbazarPricing, computePricing, type PricePolicy, type PricingRule } from "./pricing";
 
 const INACTIVE_WORDS = new Set(["inactive", "disabled", "draft", "deleted", "hidden", "unpublished", "suspended"]);
 
@@ -24,6 +24,8 @@ export interface PrepareContext {
   policy: PricePolicy;
   /** Short tag put in front of the supplier id in a new slug ("db" gives name-db42), so two suppliers never share a slug. */
   slugTag?: string;
+  /** "tiered-margin" = the DropbazarBD rule (margin tiers for supplier margins of 30 percent or more, ends in 9 rounded up, struck-through price 30-60 percent above). Default: the shop-wide rule. */
+  pricingMode?: "default" | "tiered-margin";
 }
 
 export interface PreparedVariant {
@@ -53,6 +55,11 @@ export interface PreparedProduct {
     supplier_status: number | null;
     in_stock: boolean;
     is_discontinued: boolean;
+    /**
+     * Look-alike products of one supplier share a key (see group.ts). Left out entirely for suppliers that are not grouped,
+     * so their rows (and content hashes) stay exactly as they were and need no database change.
+     */
+    group_key?: string | null;
   };
   variants: PreparedVariant[];
   imagePaths: string[];
@@ -68,6 +75,15 @@ function candidateSlug(n: NormalizedProduct, tag = ""): string {
   const suffix = codeSlug ? `${tag}${codeSlug}` : id;
   const base = slugify(n.name).slice(0, 60).replace(/-+$/, "");
   return `${base || "product"}-${suffix}`;
+}
+
+const contentHash = (row: PreparedProduct["row"], variants: PreparedVariant[], imagePaths: string[]): string =>
+  createHash("sha256").update(JSON.stringify({ row, variants, imagePaths })).digest("hex");
+
+/** The same product with its group key set (null = not grouped). The hash is recomputed, so a changed group is written on the next sync. */
+export function withGroupKey(p: PreparedProduct, groupKey: string | null): PreparedProduct {
+  const row = { ...p.row, group_key: groupKey };
+  return { ...p, row, hash: contentHash(row, p.variants, p.imagePaths) };
 }
 
 export function prepareProduct(n: NormalizedProduct, ctx: PrepareContext): PreparedProduct {
@@ -95,7 +111,10 @@ export function prepareProduct(n: NormalizedProduct, ctx: PrepareContext): Prepa
           };
         });
 
-  const pricing = computePricing({ id: n.supplierProductId, cost: n.costPrice, suggested: n.suggestedPrice }, rule, ctx.policy);
+  const pricing =
+    ctx.pricingMode === "tiered-margin"
+      ? computeDropbazarPricing({ cost: n.costPrice, suggested: n.suggestedPrice }, rule, ctx.policy)
+      : computePricing({ id: n.supplierProductId, cost: n.costPrice, suggested: n.suggestedPrice }, rule, ctx.policy);
 
   const textInactive = n.statusText !== null && INACTIVE_WORDS.has(n.statusText.toLowerCase());
   const isActive = !textInactive && (ctx.activeStatuses === null || n.statusText !== null || (n.supplierStatus !== null && ctx.activeStatuses.has(n.supplierStatus)));
@@ -117,7 +136,7 @@ export function prepareProduct(n: NormalizedProduct, ctx: PrepareContext): Prepa
   };
 
   const imagePaths = n.imagePaths.slice(0, ctx.maxImages);
-  const hash = createHash("sha256").update(JSON.stringify({ row, variants, imagePaths })).digest("hex");
+  const hash = contentHash(row, variants, imagePaths);
 
   return {
     supplierProductId: n.supplierProductId,

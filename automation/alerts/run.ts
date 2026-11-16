@@ -25,6 +25,10 @@ async function main() {
     console.log(`Stock rule: hid ${stock.hidden}, showed ${stock.shown}.`);
   }
 
+  // Products the stock rule hid or showed can change which product of a look-alike group the shop lists (migration 0015; missing = ignored).
+  const heads = await db.rpc("refresh_group_heads");
+  if (heads.error) console.log(`Look-alike groups not refreshed (is migration 0015 run?): ${heads.error.message}`);
+
   // Housekeeping never stops the alerts: any trouble is only logged.
   try {
     console.log(formatMaintenance(await runMaintenance(db)));

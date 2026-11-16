@@ -1,6 +1,7 @@
 import { adminFail, adminRoute } from "@/lib/admin-auth";
 import { isMissingColumnError, PRODUCT_SELECT, PRODUCT_SELECT_BASIC, toAdminProduct, validateProductPatch } from "@/lib/admin-products";
 import { isUuid } from "@/lib/cart";
+import { refreshGroupHeads } from "@/lib/admin-queries";
 import { json, readJsonBody } from "@/lib/http";
 
 export const dynamic = "force-dynamic";
@@ -21,6 +22,8 @@ export const PATCH = adminRoute<{ id: string }>(async (request, { db, params }) 
     ({ data, error } = await db.from("products").update(patch.update).eq("id", params.id).select(PRODUCT_SELECT_BASIC).maybeSingle());
   }
   if (error) throw new Error(`product update: ${error.message}`);
+  // Hiding or showing a product can change which product of a look-alike group the shop lists.
+  if ("is_visible" in patch.update) await refreshGroupHeads(db);
   const product = toAdminProduct(data);
   return product ? json({ ok: true, product }) : adminFail(404, "not_found", "That product was not found.");
 });

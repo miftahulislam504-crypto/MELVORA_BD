@@ -206,6 +206,15 @@ export async function countPendingImages(db: Db): Promise<number> {
   return count ?? 0;
 }
 
+/**
+ * Decide which product of each look-alike group the shop shows (migration 0015). Returns an error text, or null when it worked.
+ * Never throws: a failure here must not undo a sync that already saved the products.
+ */
+export async function refreshGroupHeads(db: Db): Promise<string | null> {
+  const { error } = await db.rpc("refresh_group_heads");
+  return error ? error.message : null;
+}
+
 export async function startRun(db: Db, kind: "full" | "stock", supplierId: number): Promise<number> {
   const { data, error } = await db.from("sync_runs").insert({ kind, status: "running", supplier_id: supplierId }).select("id").single();
   fail("Starting sync log", error);

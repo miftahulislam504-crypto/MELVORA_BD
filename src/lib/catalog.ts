@@ -39,6 +39,11 @@ export interface ProductSummary {
   is_flash_deal?: boolean;
   is_best_seller?: boolean;
   discount_percent?: number | null;
+  /**
+   * Only present when migration 0015 (look-alike groups) has been run. More than 1 = this card stands for a group of look-alike
+   * products (designs, colours, models) and the product page lets the customer pick one.
+   */
+  group_size?: number | null;
 }
 
 export interface ProductDetail extends ProductSummary {
@@ -52,6 +57,16 @@ export interface ProductDetail extends ProductSummary {
   seo_meta_description?: string | null;
   seo_description_en?: string | null;
   seo_description_bn?: string | null;
+  /** Migration 0015: products with the same key are look-alikes (see getGroupSiblings). */
+  group_key?: string | null;
+}
+
+export interface GroupSibling {
+  id: string;
+  slug: string;
+  name: string;
+  thumbnail_url: string | null;
+  in_stock: boolean;
 }
 
 export interface ProductImage {
@@ -92,17 +107,27 @@ const DETAIL_COLS: string = `${SUMMARY_COLS}, product_code, description_html, up
 const DETAIL_SEO_COLS: string = `${DETAIL_COLS}, seo_meta_description, seo_description_en, seo_description_bn`;
 /** Card columns: the summary plus what migration 0011 adds (rating, flash deal, best seller, discount). */
 const CARD_COLS: string = `${SUMMARY_COLS}, rating_avg, rating_count, is_flash_deal, is_best_seller, discount_percent`;
+/** Card columns plus the look-alike group size (migration 0015). */
+const CARD_GROUP_COLS: string = `${CARD_COLS}, group_size`;
+/** Detail plus the group key, so the product page can list the other designs (migration 0015). */
+const DETAIL_GROUP_COLS: string = `${DETAIL_SEO_COLS}, group_key`;
+/** Most designs the product page lists for one group. */
+const MAX_SIBLINGS = 40;
 
 type Failure = { code?: string; message: string } | null;
 const isMissingColumn = (error: Failure): boolean => Boolean(error && (error.code === "42703" || /column .* does not exist/i.test(error.message)));
 
 /**
- * Runs a product query with the card columns. If the database has not had migration 0011 yet (the new columns do not exist),
- * the same query runs again with the old columns, so an older database keeps working exactly as before.
+ * Runs a product query with the card columns. `heads` is true when the database has migration 0015 (look-alike groups): the query
+ * should then list only the head of each group (`is_group_head = true`), so look-alikes show as one card.
+ * An older database is asked again with fewer columns (first without the group column, then without the 0011 columns),
+ * so it keeps working exactly as before.
  */
-async function withCardColumns<R extends { error: Failure }>(run: (columns: string) => PromiseLike<R>): Promise<R> {
-  const first = await run(CARD_COLS);
-  return isMissingColumn(first.error) ? run(SUMMARY_COLS) : first;
+async function withCardColumns<R extends { error: Failure }>(run: (columns: string, heads: boolean) => PromiseLike<R>): Promise<R> {
+  const grouped = await run(CARD_GROUP_COLS, true);
+  if (!isMissingColumn(grouped.error)) return grouped;
+  const card = await run(CARD_COLS, false);
+  return isMissingColumn(card.error) ? run(SUMMARY_COLS, false) : card;
 }
 
 const configured = () => Boolean(process.env.NEXT_PUBLIC_SUPABASE_URL && process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY);
@@ -146,8 +171,9 @@ export async function listProducts(f: ListingFilters): Promise<ListingResult> {
   try {
     const db = getPublicClient();
     const from = (f.page - 1) * PAGE_SIZE;
-    const { data, count, error } = await withCardColumns((columns) => {
+    const { data, count, error } = await withCardColumns((columns, heads) => {
       let query = db.from("public_products").select(columns, { count: "exact" });
+      if (heads) query = query.eq("is_group_head", true);
       if (f.categoryId !== null) query = query.eq("category_id", f.categoryId);
       if (f.inStock) query = query.eq("in_stock", true);
       if (f.minPrice !== null) query = query.gte("selling_price", f.minPrice);
@@ -196,7 +222,9 @@ export const getProductBySlug = cache(async (slug: string): Promise<ProductDetai
   if (!configured() || !/^[a-z0-9-]+$/.test(slug)) return null;
   try {
     const db = getPublicClient();
-    let { data, error } = await db.from("public_products").select(DETAIL_SEO_COLS).eq("slug", slug).maybeSingle();
+    // Newest database first; an older one (without migration 0015, then without 0012) is asked again with fewer columns.
+    let { data, error } = await db.from("public_products").select(DETAIL_GROUP_COLS).eq("slug", slug).maybeSingle();
+    if (isMissingColumn(error)) ({ data, error } = await db.from("public_products").select(DETAIL_SEO_COLS).eq("slug", slug).maybeSingle());
     if (isMissingColumn(error)) ({ data, error } = await db.from("public_products").select(DETAIL_COLS).eq("slug", slug).maybeSingle());
     if (error) {
       report("product", error);
@@ -233,26 +261,55 @@ export const getProductImages = cache(async (productId: string): Promise<Product
 export interface ProductExtras {
   variants: ProductVariant[];
   related: ProductSummary[];
+  /** The other designs of this product's look-alike group (this product included), oldest first. Empty when it is not in a group. */
+  siblings: GroupSibling[];
+}
+
+/** The look-alike group of a product: the same product in other designs, colours or models. Empty when it has no group or the database is older than 0015. */
+export async function getGroupSiblings(product: ProductDetail): Promise<GroupSibling[]> {
+  if (!configured() || !product.group_key) return [];
+  try {
+    const { data, error } = await getPublicClient()
+      .from("public_products")
+      .select("id, slug, name, thumbnail_url, in_stock")
+      .eq("group_key", product.group_key)
+      .order("created_at", { ascending: true })
+      .order("id")
+      .limit(MAX_SIBLINGS);
+    if (error) {
+      if (!isMissingColumn(error)) report("siblings", error);
+      return [];
+    }
+    const rows = (data ?? []) as unknown as GroupSibling[];
+    // A group of one is no group (the others may be hidden or sold out of the shop).
+    return rows.length > 1 ? rows : [];
+  } catch (error) {
+    report("siblings", error);
+    return [];
+  }
 }
 
 /** Variants and related products for the product page. */
 export async function getProductExtras(product: ProductDetail): Promise<ProductExtras> {
-  const extras: ProductExtras = { variants: [], related: [] };
+  const extras: ProductExtras = { variants: [], related: [], siblings: [] };
   if (!configured()) return extras;
   try {
     const db = getPublicClient();
-    const [variants, related] = await Promise.all([
+    const [variants, related, siblings] = await Promise.all([
       db.from("public_product_variants").select("id, option_name, option_value, in_stock").eq("product_id", product.id).order("id"),
-      withCardColumns((columns) => {
+      withCardColumns((columns, heads) => {
         let relatedQuery = db.from("public_products").select(columns).neq("id", product.id);
+        if (heads) relatedQuery = relatedQuery.eq("is_group_head", true);
         if (product.category_id !== null) relatedQuery = relatedQuery.eq("category_id", product.category_id);
         return relatedQuery.order("in_stock", { ascending: false }).order("created_at", { ascending: false }).limit(8);
       }),
+      getGroupSiblings(product),
     ]);
     if (variants.error) report("variants", variants.error);
     if (related.error) report("related", related.error);
     extras.variants = (variants.data ?? []) as unknown as ProductVariant[];
     extras.related = asProducts(related.data);
+    extras.siblings = siblings;
   } catch (error) {
     report("extras", error);
   }
@@ -307,9 +364,21 @@ export const getHomeShelves = cache(async (): Promise<HomeShelves> => {
   try {
     const db = getPublicClient();
     const [trending, newest, more, flash, pinned, sold] = await Promise.all([
-      withCardColumns((c) => db.from("public_products").select(c).eq("is_featured", true).order("in_stock", { ascending: false }).order("created_at", { ascending: false }).limit(SHELF)),
-      withCardColumns((c) => db.from("public_products").select(c).order("in_stock", { ascending: false }).order("created_at", { ascending: false }).order("id").range(0, SHELF - 1)),
-      withCardColumns((c) => db.from("public_products").select(c).order("in_stock", { ascending: false }).order("created_at", { ascending: false }).order("id").range(SHELF, SHELF + MORE - 1)),
+      withCardColumns((c, heads) => {
+        let q = db.from("public_products").select(c).eq("is_featured", true);
+        if (heads) q = q.eq("is_group_head", true);
+        return q.order("in_stock", { ascending: false }).order("created_at", { ascending: false }).limit(SHELF);
+      }),
+      withCardColumns((c, heads) => {
+        let q = db.from("public_products").select(c);
+        if (heads) q = q.eq("is_group_head", true);
+        return q.order("in_stock", { ascending: false }).order("created_at", { ascending: false }).order("id").range(0, SHELF - 1);
+      }),
+      withCardColumns((c, heads) => {
+        let q = db.from("public_products").select(c);
+        if (heads) q = q.eq("is_group_head", true);
+        return q.order("in_stock", { ascending: false }).order("created_at", { ascending: false }).order("id").range(SHELF, SHELF + MORE - 1);
+      }),
       db.from("public_products").select(CARD_COLS).eq("is_flash_deal", true).order("in_stock", { ascending: false }).order("created_at", { ascending: false }).limit(SHELF),
       db.from("public_products").select(CARD_COLS).eq("is_best_seller", true).order("in_stock", { ascending: false }).order("created_at", { ascending: false }).limit(SHELF),
       db.from("public_best_sellers").select("product_id, units_sold").order("units_sold", { ascending: false }).limit(SHELF),
@@ -351,9 +420,11 @@ export const getHomeShelves = cache(async (): Promise<HomeShelves> => {
 export async function listMoreProducts(offset: number, size = MORE): Promise<{ items: ProductSummary[]; hasMore: boolean; failed: boolean }> {
   if (!configured()) return { items: [], hasMore: false, failed: false };
   try {
-    const { data, error } = await withCardColumns((c) =>
-      getPublicClient().from("public_products").select(c).order("in_stock", { ascending: false }).order("created_at", { ascending: false }).order("id").range(offset, offset + size),
-    );
+    const { data, error } = await withCardColumns((c, heads) => {
+      let q = getPublicClient().from("public_products").select(c);
+      if (heads) q = q.eq("is_group_head", true);
+      return q.order("in_stock", { ascending: false }).order("created_at", { ascending: false }).order("id").range(offset, offset + size);
+    });
     if (error) {
       if (error.code === "PGRST103") return { items: [], hasMore: false, failed: false };
       report("more products", error);
@@ -373,15 +444,19 @@ export async function listDeals(page: number): Promise<ListingResult> {
   if (!configured()) return empty;
   try {
     const from = (page - 1) * PAGE_SIZE;
-    const { data, count, error } = await getPublicClient()
-      .from("public_products")
-      .select(CARD_COLS, { count: "exact" })
-      .not("discount_percent", "is", null)
-      .order("in_stock", { ascending: false })
-      .order("is_flash_deal", { ascending: false })
-      .order("discount_percent", { ascending: false })
-      .order("id")
-      .range(from, from + PAGE_SIZE - 1);
+    const run = (heads: boolean) => {
+      let q = getPublicClient().from("public_products").select(CARD_COLS, { count: "exact" }).not("discount_percent", "is", null);
+      if (heads) q = q.eq("is_group_head", true);
+      return q
+        .order("in_stock", { ascending: false })
+        .order("is_flash_deal", { ascending: false })
+        .order("discount_percent", { ascending: false })
+        .order("id")
+        .range(from, from + PAGE_SIZE - 1);
+    };
+    // Without migration 0015 there is no group column: list every product, as before.
+    let { data, count, error } = await run(true);
+    if (isMissingColumn(error)) ({ data, count, error } = await run(false));
     if (error) {
       if (error.code === "PGRST103") return { ...empty, outOfRange: true };
       if (isMissingColumn(error)) return empty;

@@ -7,7 +7,8 @@ import { shouldDiscontinueMissing } from "./guard";
 import { absoluteImageUrl, mirrorImages } from "./images";
 import { createAdapter, isSupplierCode, SUPPLIER_CODES, type SupplierAdapter, type SupplierCode } from "./adapter";
 import { feedCategoryNames } from "./dropbazar";
-import { prepareProduct, type PrepareContext, type PreparedProduct, type VariantLabel } from "./prepare";
+import { describeGroups, groupSimilar } from "./group";
+import { prepareProduct, withGroupKey, type PrepareContext, type PreparedProduct, type VariantLabel } from "./prepare";
 import { DEFAULT_POLICY, type PricePolicy, type PricingRule } from "./pricing";
 
 type Mode = "full" | "quick";
@@ -131,8 +132,26 @@ async function main(): Promise<void> {
       maxImages,
       policy: readEnvPolicy(),
       slugTag: adapter.slugTag,
+      pricingMode: adapter.pricingMode,
     };
-    const prepared = normalized.map((n) => prepareProduct(n, ctx));
+    let prepared = normalized.map((n) => prepareProduct(n, ctx));
+
+    // Look-alike products (near-identical name, same price, same category) get one group key. Only for suppliers that ask for it.
+    let groupLines: string[] = [];
+    let groupedProducts = 0;
+    let groupCount = 0;
+    if (adapter.groupSimilar) {
+      const keys = groupSimilar(
+        prepared.map((p) => ({ supplierProductId: p.supplierProductId, name: p.row.name, categoryId: p.row.category_id, sellingPrice: p.row.selling_price, costPrice: p.row.cost_price })),
+      );
+      prepared = prepared.map((p) => withGroupKey(p, keys.get(p.supplierProductId) ?? null));
+      groupedProducts = keys.size;
+      groupCount = new Set(keys.values()).size;
+      groupLines = [
+        `Look-alike groups: ${groupCount} groups hold ${groupedProducts} products (the shop shows one card per group, ${groupedProducts - groupCount} fewer cards)`,
+        ...describeGroups(keys, new Map(prepared.map((p) => [p.supplierProductId, p.row.name]))).map((g) => `  ${g.products} products e.g. ${g.examples.join(" | ")}`),
+      ];
+    }
     inStockCount = prepared.filter((p) => p.row.in_stock).length;
     const noPrice = prepared.filter((p) => p.row.selling_price === null).length;
     prepared.forEach((p) => p.unmappedVariantIds.forEach((id) => tally(unmappedVariants, id, p.row.name)));
@@ -156,6 +175,8 @@ async function main(): Promise<void> {
       unmappedCategories: topTally(unmappedCategories),
       unmappedVariants: topTally(unmappedVariants),
       priceFixedBelowCost,
+      groupCount,
+      groupedProducts,
       categoryNames: top(categoryNamesSeen),
       withImages,
       withVariants,
@@ -173,6 +194,7 @@ async function main(): Promise<void> {
       `Products: ${prepared.length} (skipped invalid: ${invalid}), pages: ${fetched.pagesFetched}, complete: ${fetched.complete}`,
       `Status values: ${top(statusCounts).map(([k, v]) => `${k} x${v}`).join(", ") || "none"}; stock field found: ${stockFieldDetected}`,
       `With images: ${withImages}, with variants: ${withVariants}, in stock: ${inStockCount}, without a price: ${noPrice}, price fixed because it was below cost: ${priceFixedBelowCost}`,
+      ...groupLines,
       `Categories in the feed: ${top(categoryNamesSeen).map(([k, v]) => `${k} x${v}`).join(", ") || "none"}`,
       `Categories needing a name:`,
       ...topTally(unmappedCategories).map((c) => `  id ${c.id} (${c.products} products) e.g. ${c.examples.join(" | ")}`),
@@ -240,6 +262,10 @@ async function main(): Promise<void> {
     }
     const hideBlocked = mode === "full" && !allowHide && missing.length > 0;
 
+    // One card per group: pick which product of each group the shop shows (an in-stock one first). Runs after products were saved or hidden.
+    let groupRefreshError: string | null = null;
+    if (adapter.groupSimilar) groupRefreshError = await store.refreshGroupHeads(db);
+
     // Mirror a limited number of images per run; the rest continues on the next run
     let mirrored = 0;
     let failedImages = 0;
@@ -254,6 +280,7 @@ async function main(): Promise<void> {
     const problems: string[] = [];
     if (!fetched.complete) problems.push(`Supplier feed incomplete: ${fetched.error ?? "unknown reason"}`);
     if (hideBlocked) problems.push(`Skipped hiding ${missing.length} missing products because the feed looks incomplete`);
+    if (groupRefreshError) problems.push(`Could not update the look-alike groups (is migration 0015 run?): ${groupRefreshError}`);
     const status = problems.length > 0 ? "partial" : "success";
 
     Object.assign(stats, { created, updated, unchanged, discontinued, imagesMirrored: mirrored, imagesFailed: failedImages, imagesPending: pendingLeft, seconds: Math.round((Date.now() - startedAt) / 1000) });

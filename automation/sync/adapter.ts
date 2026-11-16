@@ -21,6 +21,10 @@ export interface SupplierAdapter {
   variantConfigPath: string | null;
   /** Put in front of the supplier id in new slugs, so two suppliers never collide. */
   slugTag?: string;
+  /** "tiered-margin" = DropbazarBD's own rule (see pricing.ts). Left out = the shop-wide rule. */
+  pricingMode?: "default" | "tiered-margin";
+  /** Give look-alike products (near-identical name, same price, same category) one group key, so the shop shows them as one (see group.ts). Needs migration 0015. */
+  groupSimilar?: boolean;
   fetchAll(): Promise<FetchResult>;
   normalize(raw: RawProduct): NormalizedProduct | null;
   /** When a product lists several categories: pick the one to use. */
@@ -75,6 +79,8 @@ function dropbazarAdapter(): SupplierAdapter {
     categoryConfigPath: "config/categories.dropbazar.json",
     variantConfigPath: null,
     slugTag: "db",
+    pricingMode: "tiered-margin",
+    groupSimilar: true,
     fetchAll: () => fetchAllDropbazarProducts(cfg),
     normalize: normalizeDropbazarProduct,
     chooseCategory: chooseDropbazarCategory,

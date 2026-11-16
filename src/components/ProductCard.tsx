@@ -35,6 +35,9 @@ export default function ProductCard({ product, priority = false, sizes = DEFAULT
           {!product.in_stock && (
             <span className="absolute left-2.5 top-2.5 rounded-full bg-ink/85 px-2.5 py-1 text-xs font-semibold leading-none text-white">Out of stock</span>
           )}
+          {product.group_size != null && product.group_size > 1 && (
+            <span className="absolute bottom-2.5 left-2.5 rounded-full bg-white/95 px-2.5 py-1 text-xs font-semibold leading-none text-ink shadow-sm ring-1 ring-line">{product.group_size} designs</span>
+          )}
         </div>
         <div className="flex flex-1 flex-col gap-1.5 p-3 pb-3.5">
           <h3 className="line-clamp-2 font-sans text-sm font-semibold leading-5 tracking-normal text-ink">{product.name}</h3>

@@ -124,9 +124,22 @@ export async function saveSettings(db: Db, settings: OpsSettings): Promise<void>
   if (error) throw new Error(`settings save: ${error.message}`);
 }
 
+/**
+ * Pick which product of each look-alike group the shop lists (migration 0015). Best effort: it never throws, because the hide or show
+ * that triggered it has already been saved, and before migration 0015 the function simply does not exist.
+ */
+export async function refreshGroupHeads(db: Db): Promise<void> {
+  try {
+    await db.rpc("refresh_group_heads");
+  } catch {
+    // ignored on purpose
+  }
+}
+
 export async function applyStockRule(db: Db): Promise<{ hidden: number; shown: number }> {
   const { data, error } = await db.rpc("apply_stock_visibility");
   if (error) throw new Error(`apply_stock_visibility: ${error.message}`);
+  await refreshGroupHeads(db);
   const r = (data ?? {}) as { hidden?: number; shown?: number };
   return { hidden: Number(r.hidden ?? 0), shown: Number(r.shown ?? 0) };
 }

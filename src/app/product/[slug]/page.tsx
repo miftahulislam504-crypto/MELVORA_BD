@@ -6,6 +6,7 @@ import Breadcrumbs from "@/components/Breadcrumbs";
 import JsonLd from "@/components/JsonLd";
 import Price from "@/components/Price";
 import ProductGallery from "@/components/ProductGallery";
+import ProductGroupPicker from "@/components/ProductGroupPicker";
 import ProductGrid from "@/components/ProductGrid";
 import ProductPurchase from "@/components/ProductPurchase";
 import ProductText from "@/components/ProductText";
@@ -53,7 +54,7 @@ export default async function ProductPage({ params }: Props) {
   const product = await getProductBySlug(slug);
   if (!product) notFound();
 
-  const [images, { variants, related }, categories] = await Promise.all([getProductImages(product.id), getProductExtras(product), getCategories()]);
+  const [images, { variants, related, siblings }, categories] = await Promise.all([getProductImages(product.id), getProductExtras(product), getCategories()]);
   const category = categories.find((c) => c.id === product.category_id) ?? null;
   const gallery = images.length > 0 ? images : product.thumbnail_url ? [{ id: 0, url: product.thumbnail_url, thumb_url: null, sort_order: 0 }] : [];
 
@@ -136,6 +137,8 @@ export default async function ProductPage({ params }: Props) {
                 {saving !== null && <p className="mt-1.5 text-sm font-semibold text-success">You save {formatPrice(saving)}</p>}
                 <p className="mt-1 text-xs text-muted">Cash on delivery, no advance payment needed.</p>
               </div>
+
+              <ProductGroupPicker siblings={siblings} currentId={product.id} />
 
               <div className="mt-6">
                 <ProductPurchase productId={product.id} price={product.selling_price ?? undefined} inStock={product.in_stock} variants={variants} />

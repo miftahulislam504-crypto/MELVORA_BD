@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import { useAdminResource } from "@/lib/admin-client";
-import { RANGES, profitPercent, type Bucket, type DashboardData, type RangeKey } from "@/lib/admin-stats";
+import { RANGES, contentPercent, profitPercent, type Bucket, type ContentCounts, type DashboardData, type RangeKey } from "@/lib/admin-stats";
 import { formatAgo, formatPrice } from "@/lib/format";
 import { ADMIN_STATUS_LABEL } from "@/lib/order-transitions";
 
@@ -35,6 +35,42 @@ function Money({ title, tone, bucket, note }: { title: string; tone: string; buc
       {bucket.missingCostOrders > 0 && (
         <p className="mt-2 rounded-control bg-amber-50 p-2 text-xs text-amber-800">{bucket.missingCostOrders} {bucket.missingCostOrders === 1 ? "order has" : "orders have"} an item with no cost price, so its margin counts as zero.</p>
       )}
+    </section>
+  );
+}
+
+/** How many visible products already have the shop's own AI title and English + Bengali description, and how many are still to do. */
+function ContentProgress({ counts }: { counts: ContentCounts }) {
+  const percent = contentPercent(counts);
+  return (
+    <section className={card} aria-label="Product text">
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <h2 className="text-lg font-bold text-ink">Product text (AI rewrite)</h2>
+        <span className="font-display text-lg font-extrabold text-ink">{percent}%</span>
+      </div>
+      <p className="text-xs text-muted">Own title plus English and Bengali description, counted over visible products.</p>
+      <div role="progressbar" aria-label="Products with their own text" aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent} className="mt-3 h-2.5 overflow-hidden rounded-full bg-surface">
+        <div className="h-full rounded-full bg-brand-700" style={{ width: `${percent}%` }} />
+      </div>
+      <ul className="mt-3 divide-y divide-line text-sm">
+        <li className="flex justify-between gap-3 py-2">
+          <Link href="/admin/products?filter=text_done" className="text-brand-700 hover:underline">Rewritten</Link>
+          <span className="font-semibold">{counts.done} of {counts.total}</span>
+        </li>
+        <li className="flex justify-between gap-3 py-2">
+          <Link href="/admin/products?filter=no_text" className="text-brand-700 hover:underline">Not rewritten yet</Link>
+          <span className="font-semibold">{counts.remaining}</span>
+        </li>
+        {counts.stuck > 0 && (
+          <li className="py-2">
+            <div className="flex justify-between gap-3">
+              <span className="text-danger">Stuck (failed 3 times)</span>
+              <span className="font-semibold text-danger">{counts.stuck}</span>
+            </div>
+            <p className="mt-0.5 text-xs text-muted">Part of “not rewritten yet”. Tried again when the supplier text changes, or when the Product content job is run with retry failed.</p>
+          </li>
+        )}
+      </ul>
     </section>
   );
 }
@@ -132,6 +168,8 @@ export default function AdminDashboard() {
               </dl>
             </section>
           </div>
+
+          {data.content && data.content.total > 0 && <ContentProgress counts={data.content} />}
 
           <div className="grid gap-4 lg:grid-cols-2">
             <section className={card} aria-label="Products">

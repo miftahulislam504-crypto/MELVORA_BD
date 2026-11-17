@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { parseStats, profitPercent, rangeBounds } from "./admin-stats";
+import { contentPercent, parseStats, profitPercent, rangeBounds, toContentCounts } from "./admin-stats";
 
 test("ranges start at midnight Bangladesh time (UTC+6)", () => {
   const now = new Date("2026-11-08T20:30:00Z"); // 02:30 on 9 Nov in Dhaka
@@ -28,4 +28,13 @@ test("profitPercent is a share of revenue, or null without revenue", () => {
   const b = { orders: 1, revenue: 1060, margin: 400, deliveryFees: 60, fulfillmentCost: 50, profit: 410, missingCostOrders: 0 };
   assert.equal(profitPercent(b), 39);
   assert.equal(profitPercent({ ...b, revenue: 0 }), null);
+});
+
+test("toContentCounts keeps the numbers consistent and contentPercent rounds down", () => {
+  assert.deepEqual(toContentCounts(100, 40, 5), { total: 100, done: 40, remaining: 60, stuck: 5 });
+  // done can never be above the total, and stuck is part of remaining
+  assert.deepEqual(toContentCounts(10, 12, 3), { total: 10, done: 10, remaining: 0, stuck: 0 });
+  assert.deepEqual(toContentCounts(-1, -1, -1), { total: 0, done: 0, remaining: 0, stuck: 0 });
+  assert.equal(contentPercent(toContentCounts(3, 2, 0)), 66);
+  assert.equal(contentPercent(toContentCounts(0, 0, 0)), 0);
 });

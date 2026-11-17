@@ -104,6 +104,29 @@ export interface ProductCounts {
   hidden: number;
 }
 
+/**
+ * How far the AI product text job (Phase 10) has got, over the visible products it works on.
+ * `done` have their own title and English + Bengali description, `remaining` do not yet, and `stuck` (part of `remaining`)
+ * failed three times on the same supplier text and wait until that text changes or the job is run with --retry-failed.
+ */
+export interface ContentCounts {
+  total: number;
+  done: number;
+  remaining: number;
+  stuck: number;
+}
+
+/** Counts from the three database reads, kept in range so the numbers always add up. */
+export function toContentCounts(total: number, done: number, stuck: number): ContentCounts {
+  const t = Math.max(0, total);
+  const d = Math.min(t, Math.max(0, done));
+  const remaining = t - d;
+  return { total: t, done: d, remaining, stuck: Math.min(remaining, Math.max(0, stuck)) };
+}
+
+/** Share of products that have their own text, 0 to 100. */
+export const contentPercent = (c: ContentCounts): number => (c.total > 0 ? Math.floor((c.done / c.total) * 100) : 0);
+
 const list = (v: unknown): Record<string, unknown>[] => (Array.isArray(v) ? v.map(rec) : []);
 const str = (v: unknown): string => (typeof v === "string" ? v : "");
 
@@ -127,4 +150,6 @@ export interface DashboardData {
   unavailable: UnavailableOrder[];
   syncRuns: SyncRunInfo[];
   products: ProductCounts;
+  /** Null when migration 0012 (product text) has not been run yet. */
+  content: ContentCounts | null;
 }

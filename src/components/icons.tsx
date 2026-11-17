@@ -41,6 +41,9 @@ export const TrashIcon = (p: SVGProps<SVGSVGElement>) => (
 export const CheckIcon = (p: SVGProps<SVGSVGElement>) => (
   <svg {...base} {...p}><path d="m5 12.5 4.5 4.5L19 7.5" /></svg>
 );
+export const CloseIcon = (p: SVGProps<SVGSVGElement>) => (
+  <svg {...base} {...p}><path d="M6 6l12 12M18 6 6 18" /></svg>
+);
 
 // Homepage icons (same line style as the ones above).
 export const ChevronDownIcon = (p: SVGProps<SVGSVGElement>) => (

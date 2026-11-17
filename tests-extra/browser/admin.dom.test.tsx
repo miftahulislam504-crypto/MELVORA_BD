@@ -226,6 +226,7 @@ test("dashboard: the money, the late orders and the sync status", async () => {
     unavailable: [{ orderNo: "MSB-1004", status: "confirmed", items: ["Sold Out Cap"] }],
     syncRuns: [{ kind: "quick", status: "failed", startedAt: "2026-11-08T10:00:00Z", finishedAt: null, productsSeen: 0, productsChanged: 0, error: "Supplier timed out" }],
     products: { outOfStock: 3, autoHidden: 1, hidden: 2 },
+    content: { total: 20, done: 12, remaining: 8, stuck: 2 },
   } }));
   render(<AdminDashboard />);
   await screen.findByText("Delivered");
@@ -234,6 +235,10 @@ test("dashboard: the money, the late orders and the sync status", async () => {
   assert.ok(screen.getByText(/Waiting too long/) && screen.getByText(/New for 13 h \(limit 12 h\)/));
   assert.ok(screen.getByText("Sold Out Cap", { exact: false }));
   assert.ok(screen.getByText(/Supplier sync failed/) && screen.getByText(/Supplier timed out/));
+  assert.ok(screen.getByText("Product text (AI rewrite)") && screen.getByText("60%"), "rewrite progress");
+  assert.ok(screen.getByText("12 of 20"));
+  assert.equal(screen.getByText("Not rewritten yet").closest("a")?.getAttribute("href"), "/admin/products?filter=no_text");
+  assert.ok(screen.getByText(/Stuck \(failed 3 times\)/));
   assert.equal(screen.getByText("To send to supplier".replace("To send to", "To send to")).closest("a")?.getAttribute("href"), "/admin/queue");
   fireEvent.click(screen.getByText("Today"));
   await waitFor(() => assert.ok(calls.some((c) => c.url.includes("range=today"))));
@@ -241,7 +246,7 @@ test("dashboard: the money, the late orders and the sync status", async () => {
 
 test("dashboard: a failed load can be retried", async () => {
   let fail = true;
-  on("GET", "/api/admin/dashboard", () => (fail ? { status: 500, body: { ok: false, error: { code: "server_error", message: "Something went wrong. Please try again in a moment." } } } : ok({ data: { range: "7d", stats: { placed: 0, byStatus: {}, realized: {}, expected: {}, lost: {}, openNow: {} }, delayed: [], unavailable: [], syncRuns: [], products: { outOfStock: 0, autoHidden: 0, hidden: 0 } } })));
+  on("GET", "/api/admin/dashboard", () => (fail ? { status: 500, body: { ok: false, error: { code: "server_error", message: "Something went wrong. Please try again in a moment." } } } : ok({ data: { range: "7d", stats: { placed: 0, byStatus: {}, realized: {}, expected: {}, lost: {}, openNow: {} }, delayed: [], unavailable: [], syncRuns: [], products: { outOfStock: 0, autoHidden: 0, hidden: 0 }, content: null } })));
   render(<AdminDashboard />);
   await screen.findByText(/Something went wrong/);
   fail = false;

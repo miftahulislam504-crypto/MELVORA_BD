@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import EmptyState from "@/components/EmptyState";
 import BenefitsStrip from "@/components/home/BenefitsStrip";
+import CategoryShelves from "@/components/home/CategoryShelves";
 import CategoryTiles from "@/components/home/CategoryTiles";
 import FlashDeals from "@/components/home/FlashDeals";
 import HeroSlider from "@/components/home/HeroSlider";
@@ -12,7 +13,7 @@ import WhyChoose from "@/components/home/WhyChoose";
 import { FlameIcon, SparklesIcon, StarIcon } from "@/components/icons";
 import JsonLd from "@/components/JsonLd";
 import { pageWidth } from "@/components/ui";
-import { getCategories, getHomeShelves, HOME_MORE_SIZE, HOME_SHELF_SIZE } from "@/lib/catalog";
+import { getCategories, getCategoryShelves, getHomeShelves, HOME_MORE_SIZE, HOME_SHELF_SIZE } from "@/lib/catalog";
 import { getHomeData } from "@/lib/home";
 import { organizationJsonLd, websiteJsonLd } from "@/lib/seo";
 
@@ -22,12 +23,14 @@ export const metadata: Metadata = { alternates: { canonical: "/" } };
 
 /**
  * The home page, top to bottom: slider, shopping benefits, shop by category, trending, special offer, new arrivals,
- * flash deals, best sellers, why choose us, then all products as an endless list that loads more while you scroll (the announcement bar, header and footer come from the layout).
+ * flash deals, best sellers, one block of four products per category, then all products as an endless list that loads more while you scroll,
+ * then why choose us (the announcement bar, header and footer come from the layout).
  * Text, slider pictures and the offer come from Admin > Homepage; trending, flash deals, best sellers and ratings come from the products.
  * A section with nothing to show is left out.
  */
 export default async function Home() {
-  const [categories, shelves, { content, banners }] = await Promise.all([getCategories(), getHomeShelves(), getHomeData()]);
+  // The category blocks need the category list first; starting them from the (cached) list here keeps them in step with the other reads.
+  const [categories, shelves, { content, banners }, categoryShelves] = await Promise.all([getCategories(), getHomeShelves(), getHomeData(), getCategories().then((list) => getCategoryShelves(list))]);
   const { trending, newest, flash, best, more, failed } = shelves;
   const hasProducts = trending.length + newest.length + more.length > 0;
 
@@ -67,6 +70,8 @@ export default async function Home() {
             <ProductRail products={best} label="best sellers" />
           </section>
         )}
+
+        <CategoryShelves shelves={categoryShelves} />
 
         {more.length > 0 && (
           <section aria-labelledby="all-heading">

@@ -99,8 +99,9 @@ export default async function ProductPage({ params }: Props) {
         <div className={`${pageWidth} py-5 sm:py-8`}>
           <Breadcrumbs items={crumbs} />
 
-          <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1.05fr)_minmax(0,1fr)] lg:gap-12">
-            <div className="lg:sticky lg:top-24">
+          {/* grid-cols-1 is minmax(0, 1fr): without it the phone column grows to the widest child (a long sideways row) and the page is cut on the right. */}
+          <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,1.05fr)_minmax(0,1fr)] lg:gap-12">
+            <div className="min-w-0 lg:sticky lg:top-24">
               <ProductGallery
                 images={gallery}
                 name={product.name}
@@ -116,7 +117,7 @@ export default async function ProductPage({ params }: Props) {
               />
             </div>
 
-            <div className="rounded-card border border-line bg-white p-5 shadow-sm sm:p-7">
+            <div className="min-w-0 rounded-card border border-line bg-white p-5 shadow-sm sm:p-7">
               <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
                 {category && (
                   <Link href={`/category/${category.slug}`} className="inline-flex items-center rounded-full bg-brand-50 px-3 py-1 text-xs font-semibold text-brand-700 ring-1 ring-brand-100 hover:bg-brand-100">

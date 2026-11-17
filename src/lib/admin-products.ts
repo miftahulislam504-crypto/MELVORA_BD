@@ -11,6 +11,8 @@ export const PRODUCT_FILTERS = [
   { key: "featured", label: "Featured" },
   { key: "flash", label: "Flash deals" },
   { key: "best", label: "Best sellers" },
+  { key: "no_text", label: "No own text yet" },
+  { key: "text_done", label: "Text rewritten" },
 ] as const;
 
 export type ProductFilterKey = (typeof PRODUCT_FILTERS)[number]["key"];

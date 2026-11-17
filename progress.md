@@ -20,6 +20,17 @@ Last update: Phase 12 (DropbazarBD price rule and look-alike groups) code comple
 
 Overall: 9 of 9 phases code-complete (Phase 0 to 8). Nothing is live: setup steps, a soft launch and the switch that lets Google in are yours (see Phase 8, Your steps).
 
+## Phase 13: Storefront polish (code complete)
+
+- [x] Product page was cut off on the right on a phone: the page grid had no fixed column, so the column grew to the width of the sideways "Choose a design" row. Fixed with `grid-cols-1` (a column that can shrink) and `min-w-0` on both halves, so no wide child can widen the page again
+- [x] "Choose a design" shows two designs (the one you are on and the next) and a "+N More" button; the button opens a popup (bottom sheet on a phone) with every design in a grid. Tap one to open it; Esc, the X or a tap outside closes it (ProductGroupPicker.tsx)
+- [x] Home page: one block per category above "All Products" (category name as the title, 4 products, "View All" goes to /category/<slug>). A category with nothing to show is left out (catalog.ts getCategoryShelves, home/CategoryShelves.tsx)
+- [x] Shop by Category: the category name is written small under each tile on a phone (the desktop tile already had it inside)
+- [x] Hero slider is taller: about 16:10 on a phone, 2:1 on a tablet, 22 to 26 rem on a desktop, with slightly larger text and buttons
+- [x] Admin > Dashboard: new "Product text (AI rewrite)" card with a progress bar, how many visible products are rewritten, how many are not yet, and how many are stuck (failed 3 times). The numbers link to two new Admin > Products filters, "No own text yet" and "Text rewritten". Needs migration 0012 (the card is left out without it)
+
+No new migration and no new setting: deploy and open the home page, a product with many designs, and Admin > Dashboard.
+
 ## Phase 12: DropbazarBD price rule and look-alike groups (code complete, setup pending)
 
 - [x] DropbazarBD selling price: when DropbazarBD's own suggested price leaves 30% or more over our cost, the price is our cost + a margin chosen by that supplier margin: 70% or more -> 50-55%, 60-69% -> 45-50%, 50-59% -> 35-45%, 40-49% -> 30-35%, 30-39% -> 30%. The price is rounded UP to the next number ending in 9 (177 -> 179), so the real margin can be up to 9 taka higher than the tier. The percent inside a range is fixed per cost + suggested price, so it does not jump between syncs. Products whose supplier margin is BELOW 30% (20, 22, 28, 29 percent ...), with no suggested price, or with no cost are NOT changed: they keep the shop-wide rule exactly as before (suggested price, minus 10 above 150, rounded down to a 9, admin pricing rules still apply). Mohasagor prices are unchanged. Code: automation/sync/pricing.ts (computeDropbazarPricing), switched on by `pricingMode: "tiered-margin"` in the DropbazarBD adapter

@@ -2,7 +2,7 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { ADMIN_LIST_SELECT, ADMIN_ORDER_SELECT, ORDER_PAGE_SIZE, statusesFor, toAdminListItem, toAdminOrder, VARIANT_SELECT, variantIdsOf, type AdminListItem, type AdminOrder, type OrderListQuery } from "./admin-orders";
 import { isMissingColumnError, PRODUCT_PAGE_SIZE, PRODUCT_SELECT, PRODUCT_SELECT_BASIC, toAdminProduct, type AdminProduct, type ProductListQuery } from "./admin-products";
-import { parseDelayed, parseStats, parseSyncRuns, parseUnavailable, rangeBounds, type DashboardData, type RangeKey } from "./admin-stats";
+import { parseDelayed, parseStats, parseSyncRuns, parseUnavailable, rangeBounds, toContentCounts, type ContentCounts, type DashboardData, type RangeKey } from "./admin-stats";
 import { normalizeOrderNo } from "./order-view";
 import { DEFAULT_OPS, parseOpsSettings, toStoredOps, type OpsSettings } from "./ops-settings";
 import { normalizeBdPhone } from "./phone";
@@ -64,9 +64,21 @@ export async function listOrders(db: Db, query: OrderListQuery): Promise<{ items
   return { items, total: count ?? items.length, page: query.page, pageSize: ORDER_PAGE_SIZE };
 }
 
+/** Visible products with / without their own AI text. Null when the text columns are not there yet (migration 0012 not run). */
+export async function getContentCounts(db: Db): Promise<ContentCounts | null> {
+  const visible = () => db.from("products").select("id", { count: "exact", head: true }).eq("is_visible", true).eq("is_discontinued", false);
+  const [total, done, stuck] = await Promise.all([
+    visible(),
+    visible().not("seo_description_en", "is", null),
+    visible().is("seo_description_en", null).gte("seo_attempts", 3),
+  ]);
+  if (total.error || done.error || stuck.error) return null;
+  return toContentCounts(total.count ?? 0, done.count ?? 0, stuck.count ?? 0);
+}
+
 export async function getDashboard(db: Db, range: RangeKey, now = new Date()): Promise<DashboardData> {
   const { from, to } = rangeBounds(range, now);
-  const [statsRaw, delayedRaw, unavailableRaw, runs, outOfStock, autoHidden, hidden] = await Promise.all([
+  const [statsRaw, delayedRaw, unavailableRaw, runs, outOfStock, autoHidden, hidden, content] = await Promise.all([
     db.rpc("admin_stats", { p_from: from, p_to: to }),
     rpcList(db, "admin_delayed_orders"),
     rpcList(db, "admin_unavailable_orders"),
@@ -74,6 +86,7 @@ export async function getDashboard(db: Db, range: RangeKey, now = new Date()): P
     db.from("products").select("id", { count: "exact", head: true }).eq("is_visible", true).eq("in_stock", false).eq("is_discontinued", false),
     db.from("products").select("id", { count: "exact", head: true }).eq("hidden_reason", "auto_out_of_stock"),
     db.from("products").select("id", { count: "exact", head: true }).eq("is_visible", false).eq("is_discontinued", false).or("hidden_reason.is.null,hidden_reason.eq.manual"),
+    getContentCounts(db),
   ]);
   if (statsRaw.error) throw new Error(`admin_stats: ${statsRaw.error.message}`);
   return {
@@ -83,6 +96,7 @@ export async function getDashboard(db: Db, range: RangeKey, now = new Date()): P
     unavailable: parseUnavailable(unavailableRaw),
     syncRuns: parseSyncRuns(runs.data),
     products: { outOfStock: outOfStock.count ?? 0, autoHidden: autoHidden.count ?? 0, hidden: hidden.count ?? 0 },
+    content,
   };
 }
 
@@ -98,6 +112,9 @@ export async function listProducts(db: Db, query: ProductListQuery): Promise<{ i
       case "featured": request = request.eq("is_featured", true); break;
       case "flash": request = request.eq("is_flash_deal", true); break;
       case "best": request = request.eq("is_best_seller", true); break;
+      // Product text job (migration 0012): visible products without / with their own AI title and descriptions.
+      case "no_text": request = request.eq("is_visible", true).is("seo_description_en", null); break;
+      case "text_done": request = request.eq("is_visible", true).not("seo_description_en", "is", null); break;
     }
     if (query.q) request = request.or(`name.ilike.%${query.q}%,product_code.ilike.%${query.q}%`);
     return request;
@@ -108,6 +125,8 @@ export async function listProducts(db: Db, query: ProductListQuery): Promise<{ i
     if (query.filter === "flash" || query.filter === "best") return { items: [], total: 0, page: query.page, pageSize: PRODUCT_PAGE_SIZE };
     ({ data, error, count } = await run(PRODUCT_SELECT_BASIC));
   }
+  // The text filters need migration 0012: before it the columns do not exist, so there is nothing to list.
+  if (error && isMissingColumnError(error) && (query.filter === "no_text" || query.filter === "text_done")) return { items: [], total: 0, page: query.page, pageSize: PRODUCT_PAGE_SIZE };
   if (error) throw new Error(`products: ${error.message}`);
   const items = ((data ?? []) as unknown[]).map(toAdminProduct).filter((p): p is AdminProduct => p !== null);
   return { items, total: count ?? items.length, page: query.page, pageSize: PRODUCT_PAGE_SIZE };

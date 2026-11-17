@@ -413,6 +413,46 @@ export const getHomeShelves = cache(async (): Promise<HomeShelves> => {
   }
 });
 
+export interface CategoryShelf {
+  category: Category;
+  products: ProductSummary[];
+}
+
+/** Products shown under each category title on the home page. */
+export const HOME_CATEGORY_SHELF_SIZE = 4;
+/** Most categories the home page lists as shelves (one small query each). */
+const MAX_HOME_CATEGORY_SHELVES = 12;
+
+/**
+ * One shelf per category for the home page: the newest products of that category (in stock first), one card per look-alike group.
+ * A category whose products cannot be read is left out, so one bad read never empties the page.
+ */
+export async function getCategoryShelves(categories: Category[], size = HOME_CATEGORY_SHELF_SIZE): Promise<CategoryShelf[]> {
+  if (!configured() || categories.length === 0) return [];
+  const db = getPublicClient();
+  const shelves = await Promise.all(
+    categories.slice(0, MAX_HOME_CATEGORY_SHELVES).map(async (category): Promise<CategoryShelf | null> => {
+      try {
+        const { data, error } = await withCardColumns((c, heads) => {
+          let q = db.from("public_products").select(c).eq("category_id", category.id);
+          if (heads) q = q.eq("is_group_head", true);
+          return q.order("in_stock", { ascending: false }).order("created_at", { ascending: false }).order("id").limit(size);
+        });
+        if (error) {
+          report(`category shelf ${category.slug}`, error);
+          return null;
+        }
+        const products = asProducts(data);
+        return products.length > 0 ? { category, products } : null;
+      } catch (error) {
+        report(`category shelf ${category.slug}`, error);
+        return null;
+      }
+    }),
+  );
+  return shelves.filter((shelf): shelf is CategoryShelf => shelf !== null);
+}
+
 /**
  * The next products of the home page's endless "All products" list, starting at `offset` (same order as the home page, so nothing is
  * repeated or skipped). One extra row is read to know whether there is more. `failed` is true when the database could not be read.

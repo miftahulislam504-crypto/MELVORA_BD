@@ -3,7 +3,8 @@
  *
  * The Content-Security-Policy is deliberately not the strictest possible: Next.js writes small inline scripts into every page,
  * so scripts must allow 'unsafe-inline' (a nonce setup needs middleware that could not be tested on the Cloudflare Worker here).
- * What the policy does enforce: no plugins, no <base> hijacking, forms only post to this site, no framing by other sites,
+ * What the policy does enforce: no plugins, no <base> hijacking, forms only post to this site, no framing by other sites
+ * (except the demo gallery origins passed in as frameAncestors),
  * and network calls (fetch) only to this site, your Supabase project and the analytics hosts that are switched on.
  *
  * If a new feature is blocked after launch, the browser console says "Refused to ... because it violates the Content Security
@@ -17,6 +18,8 @@ export interface HeaderOptions {
   metaPixel: boolean;
   /** A Cloudflare Web Analytics token is set. */
   cloudflareAnalytics: boolean;
+  /** Extra origins allowed to show this site in an iframe (for example a demo gallery). Empty means this site only. */
+  frameAncestors?: string[];
 }
 
 export const META_PIXEL_SCRIPT_HOST = "https://connect.facebook.net";
@@ -45,6 +48,7 @@ export function buildCsp(options: HeaderOptions): string {
     options.cloudflareAnalytics ? CF_ANALYTICS_BEACON_HOST : null,
   ];
   const list = (...hosts: (string | null)[]) => hosts.filter((h): h is string => Boolean(h)).join(" ");
+  const ancestors = (options.frameAncestors ?? []).map(originOf);
 
   const directives = [
     "default-src 'self'",
@@ -57,17 +61,20 @@ export function buildCsp(options: HeaderOptions): string {
     "object-src 'none'",
     "base-uri 'self'",
     "form-action 'self'",
-    "frame-ancestors 'self' https://melvora-bd.miftahulislam504.workers.dev",
+    `frame-ancestors ${list("'self'", ...ancestors)}`,
     "upgrade-insecure-requests",
   ];
   return directives.join("; ");
 }
 
 export function securityHeaders(options: HeaderOptions): { key: string; value: string }[] {
+  // X-Frame-Options cannot name another site, so it is left out when a gallery is allowed; frame-ancestors covers framing.
+  const gallery = (options.frameAncestors ?? []).some((o) => originOf(o));
   return [
     { key: "Content-Security-Policy", value: buildCsp(options) },
     { key: "Strict-Transport-Security", value: "max-age=31536000" },
     { key: "X-Content-Type-Options", value: "nosniff" },
+    ...(gallery ? [] : [{ key: "X-Frame-Options", value: "SAMEORIGIN" }]),
     { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
     { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=(), payment=(), usb=()" },
     { key: "Cross-Origin-Opener-Policy", value: "same-origin" },

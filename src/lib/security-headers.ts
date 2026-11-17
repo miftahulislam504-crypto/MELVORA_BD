@@ -57,7 +57,7 @@ export function buildCsp(options: HeaderOptions): string {
     "object-src 'none'",
     "base-uri 'self'",
     "form-action 'self'",
-    "frame-ancestors 'self' melvora-bd.miftahulislam504.workers.devsha256sum",
+    "frame-ancestors 'self' https://melvora-bd.miftahulislam504.workers.dev",
     "upgrade-insecure-requests",
   ];
   return directives.join("; ");

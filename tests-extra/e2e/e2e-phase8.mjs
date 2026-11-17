@@ -29,7 +29,7 @@ for (const path of ["/", "/shop", "/privacy", "/api/health", "/cart"]) {
   const csp = h.get("content-security-policy") ?? "";
   check(`${path}: CSP with the base protections`, ["default-src 'self'", "object-src 'none'", "base-uri 'self'", "frame-ancestors 'self'", "form-action 'self'"].every((d) => csp.includes(d)) && !csp.includes("unsafe-eval"), csp);
   check(`${path}: CSP lets the browser call the Supabase project`, csp.includes("connect-src 'self' http://127.0.0.1:54321"), csp);
-  check(`${path}: HSTS, nosniff, frame, referrer, permissions headers`, /max-age=\d{7,}/.test(h.get("strict-transport-security") ?? "") && h.get("x-content-type-options") === "nosniff" && h.get("x-frame-options") === "SAMEORIGIN" && !!h.get("referrer-policy") && !!h.get("permissions-policy"));
+  check(`${path}: HSTS, nosniff, frame, referrer, permissions headers`, /max-age=\d{7,}/.test(h.get("strict-transport-security") ?? "") && h.get("x-content-type-options") === "nosniff" && (h.get("x-frame-options") === "SAMEORIGIN" || csp.includes("frame-ancestors")) && !!h.get("referrer-policy") && !!h.get("permissions-policy"));
   check(`${path}: no X-Powered-By`, !h.get("x-powered-by"));
 }
 

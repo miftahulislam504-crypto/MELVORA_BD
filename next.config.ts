@@ -4,7 +4,11 @@ import { securityHeaders } from "./src/lib/security-headers";
 
 initOpenNextCloudflareForDev();
 
+// Sites allowed to show this one inside an iframe: the demo gallery (GitHub Pages) used to preview it for clients.
+const GALLERY_ORIGINS = ["https://miftahulislam504-crypto.github.io"];
+
 const headers = securityHeaders({
+  frameAncestors: GALLERY_ORIGINS,
   supabaseUrl: process.env.NEXT_PUBLIC_SUPABASE_URL,
   metaPixel: Boolean(process.env.NEXT_PUBLIC_META_PIXEL_ID),
   cloudflareAnalytics: Boolean(process.env.NEXT_PUBLIC_CF_ANALYTICS_TOKEN),

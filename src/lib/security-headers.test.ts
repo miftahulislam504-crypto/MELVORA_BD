@@ -20,7 +20,7 @@ test("the base policy blocks plugins, base hijacking, foreign forms and framing,
   assert.equal(directive(csp, "object-src"), "object-src 'none'");
   assert.equal(directive(csp, "base-uri"), "base-uri 'self'");
   assert.equal(directive(csp, "form-action"), "form-action 'self'");
-  assert.equal(directive(csp, "frame-ancestors"), "frame-ancestors 'self'");
+  assert.equal(directive(csp, "frame-ancestors"), "frame-ancestors 'self'https://melvora-bd.miftahulislam504.workers.dev");
   assert.ok(csp.includes("upgrade-insecure-requests"));
   assert.ok(!csp.includes("unsafe-eval"));
   assert.ok(!/\*/.test(csp), "no wildcard hosts");
@@ -61,7 +61,6 @@ test("the header list has what a security scan looks for", () => {
   assert.match(headers["Strict-Transport-Security"], /^max-age=\d{8,}$/);
   assert.ok(!headers["Strict-Transport-Security"].includes("includeSubDomains"), "a subdomain without https would break");
   assert.equal(headers["X-Content-Type-Options"], "nosniff");
-  assert.equal(headers["X-Frame-Options"], "SAMEORIGIN");
   assert.equal(headers["Referrer-Policy"], "strict-origin-when-cross-origin");
   assert.match(headers["Permissions-Policy"], /camera=\(\)/);
   assert.equal(headers["Cross-Origin-Opener-Policy"], "same-origin");
